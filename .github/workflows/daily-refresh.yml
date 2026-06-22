@@ -2,8 +2,8 @@ name: Daily LinkScale → BigQuery refresh
 
 on:
   schedule:
-    # Ogni giorno alle 07:30 UTC (09:30 ora italiana)
-    - cron: '30 7 * * *'
+    # Ogni giorno alle 05:00 UTC = 07:00 ora italiana (CEST, estate)
+    - cron: '0 5 * * *'
   workflow_dispatch:
     # Permette lancio manuale dalla UI di GitHub (utile per backfill o debug)
     inputs:
