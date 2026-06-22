@@ -1,0 +1,44 @@
+name: Daily LinkScale → BigQuery refresh
+
+on:
+  schedule:
+    # Ogni giorno alle 07:30 UTC (09:30 ora italiana)
+    - cron: '30 7 * * *'
+  workflow_dispatch:
+    # Permette lancio manuale dalla UI di GitHub (utile per backfill o debug)
+    inputs:
+      from:
+        description: 'Data inizio (YYYY-MM-DD). Lascia vuoto per ieri.'
+        required: false
+      to:
+        description: 'Data fine (YYYY-MM-DD). Lascia vuoto per ieri.'
+        required: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run refresh
+        env:
+          LS_API_KEY:    ${{ secrets.LS_API_KEY }}
+          SA_JSON:       ${{ secrets.GCP_SA_JSON }}
+          SHEETS_CSV_URL: ${{ secrets.SHEETS_CSV_URL }}
+          BQ_PROJECT:    house-of-creators-358213
+          BQ_DATASET:    hoc
+          BQ_LOCATION:   europe-west3
+        run: |
+          if [ -n "${{ github.event.inputs.from }}" ]; then
+            node refresh.mjs --from "${{ github.event.inputs.from }}" --to "${{ github.event.inputs.to || github.event.inputs.from }}"
+          else
+            node refresh.mjs
+          fi

@@ -1,0 +1,345 @@
+#!/usr/bin/env node
+/**
+ * refresh.mjs — Fetches LinkScale data and writes to BigQuery.
+ *
+ * Usage:
+ *   node refresh.mjs                          # yesterday (default)
+ *   node refresh.mjs --date 2026-06-20        # single day
+ *   node refresh.mjs --from 2026-05-01 --to 2026-06-20  # backfill range
+ *
+ * Env vars (from .env):
+ *   LS_API_KEY     — LinkScale access_token cookie value
+ *   LS_PROJECT_ID  — LinkScale project ID
+ *   SA_JSON_PATH   — path to GCP service account JSON key
+ *   BQ_PROJECT     — GCP project (default: house-of-creators-358213)
+ *   BQ_DATASET     — BQ dataset (default: hoc)
+ *   BQ_LOCATION    — BQ location (default: europe-west3)
+ */
+
+import { readFileSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+import { createSign } from 'crypto';
+
+const __dir = dirname(fileURLToPath(import.meta.url));
+
+// ─── Load .env ────────────────────────────────────────────────────────────────
+const envFile = join(__dir, '.env');
+if (existsSync(envFile)) {
+  for (const line of readFileSync(envFile, 'utf8').split('\n')) {
+    const m = line.match(/^([A-Z_]+)=(.+)$/);
+    if (m) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
+  }
+}
+
+const LS_API_KEY    = process.env.LS_API_KEY    ?? '';
+const LS_PROJECT_ID = process.env.LS_PROJECT_ID ?? '7df316da-9ea3-459f-abb6-41fc2ccf4163';
+const SA_JSON_PATH  = process.env.SA_JSON_PATH  ?? '';
+const SA_JSON_INLINE= process.env.SA_JSON        ?? ''; // per GitHub Actions
+const BQ_PROJECT    = process.env.BQ_PROJECT    ?? 'house-of-creators-358213';
+const BQ_DATASET    = process.env.BQ_DATASET    ?? 'hoc';
+const BQ_LOCATION   = process.env.BQ_LOCATION   ?? 'europe-west3';
+const LS_BASE       = 'https://dashboard.linkscale.to';
+const TZ            = 'Europe%2FRome';
+
+if (!LS_API_KEY) { console.error('❌  LS_API_KEY mancante'); process.exit(1); }
+
+let SA;
+if (SA_JSON_INLINE) {
+  SA = JSON.parse(SA_JSON_INLINE);
+} else if (SA_JSON_PATH && existsSync(SA_JSON_PATH)) {
+  SA = JSON.parse(readFileSync(SA_JSON_PATH, 'utf8'));
+} else {
+  console.error('❌  Service account mancante: imposta SA_JSON (GitHub Actions) o SA_JSON_PATH (.env)');
+  process.exit(1);
+}
+
+// ─── Date helpers ─────────────────────────────────────────────────────────────
+function yesterdayISO() {
+  const d = new Date(); d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().split('T')[0];
+}
+function daysAgoISO(n, ref) {
+  const d = ref ? new Date(ref) : new Date();
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().split('T')[0];
+}
+function dateRange(from, to) {
+  const dates = [];
+  const cur = new Date(from);
+  const end = new Date(to);
+  while (cur <= end) {
+    dates.push(cur.toISOString().split('T')[0]);
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+// Parse CLI args
+const args = {};
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i].startsWith('--')) args[process.argv[i].slice(2)] = process.argv[i + 1];
+}
+const TARGET_DATE = args.date ?? null;
+const FROM = args.from ?? (TARGET_DATE ?? yesterdayISO());
+const TO   = args.to   ?? (TARGET_DATE ?? yesterdayISO());
+const DATES = dateRange(FROM, TO);
+
+// ─── GCP JWT auth ─────────────────────────────────────────────────────────────
+function b64url(str) {
+  return Buffer.from(str).toString('base64url');
+}
+
+function makeJwt() {
+  const now = Math.floor(Date.now() / 1000);
+  const header  = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = b64url(JSON.stringify({
+    iss: SA.client_email,
+    scope: 'https://www.googleapis.com/auth/bigquery',
+    aud: 'https://oauth2.googleapis.com/token',
+    exp: now + 3600,
+    iat: now,
+  }));
+  const input = `${header}.${payload}`;
+  const sign = createSign('RSA-SHA256');
+  sign.update(input);
+  const sig = sign.sign(SA.private_key, 'base64url');
+  return `${input}.${sig}`;
+}
+
+let _token = null;
+let _tokenExp = 0;
+async function getToken() {
+  if (_token && Date.now() < _tokenExp) return _token;
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${makeJwt()}`,
+  });
+  if (!res.ok) throw new Error(`GCP auth failed: ${await res.text()}`);
+  const { access_token } = await res.json();
+  _token = access_token;
+  _tokenExp = Date.now() + 55 * 60 * 1000;
+  return _token;
+}
+
+// ─── BQ helpers ───────────────────────────────────────────────────────────────
+function tbl(name) { return `\`${BQ_PROJECT}.${BQ_DATASET}.${name}\``; }
+
+async function bqRun(sql, label = '') {
+  const token = await getToken();
+  const res = await fetch(
+    `https://bigquery.googleapis.com/bigquery/v2/projects/${BQ_PROJECT}/jobs`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jobReference: { projectId: BQ_PROJECT, location: BQ_LOCATION },
+        configuration: {
+          query: { query: sql, useLegacySql: false },
+        },
+      }),
+    }
+  );
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`BQ job start failed (${label}): ${body}`);
+  }
+  const job = await res.json();
+  if (job.status?.errorResult) throw new Error(`BQ job error (${label}): ${JSON.stringify(job.status.errorResult)}`);
+  const jobId = job.jobReference.jobId;
+
+  // Poll until done (max 120s)
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    const poll = await fetch(
+      `https://bigquery.googleapis.com/bigquery/v2/projects/${BQ_PROJECT}/jobs/${jobId}?location=${BQ_LOCATION}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!poll.ok) throw new Error(`BQ poll failed: ${await poll.text()}`);
+    const status = await poll.json();
+    if (status.status?.state === 'DONE') {
+      if (status.status.errorResult) throw new Error(`BQ error (${label}): ${JSON.stringify(status.status.errorResult)}`);
+      return status;
+    }
+  }
+  throw new Error(`BQ job timed out after 120s (${label}): jobId=${jobId}`);
+}
+
+// ─── LinkScale fetch ───────────────────────────────────────────────────────────
+async function lsGet(path) {
+  const res = await fetch(`${LS_BASE}${path}`, {
+    headers: {
+      Authorization: `Bearer ${LS_API_KEY}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+      Accept: 'application/json, */*',
+      Origin: LS_BASE,
+      Referer: `${LS_BASE}/`,
+    },
+  });
+  if (!res.ok) throw new Error(`LinkScale ${res.status} ${path}: ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}
+
+// ─── CSV parser (funnel map) ───────────────────────────────────────────────────
+const SHEETS_CSV_URL = process.env.SHEETS_CSV_URL ?? '';
+function parseCsv(raw) {
+  const lines = raw.trim().split('\n').filter(Boolean);
+  if (lines.length < 2) return [];
+  return lines.slice(1).map(line => {
+    const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+    return { link_id: cols[0], slug: cols[1], domain: cols[2], folder: cols[3],
+             funnel_stage: cols[4], destination: cols[5], source_channel: cols[6], notes: cols[7] ?? '' };
+  }).filter(r => r.link_id);
+}
+
+// ─── SQL value escaping ───────────────────────────────────────────────────────
+function sq(v) {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'number') return isNaN(v) ? '0' : String(v);
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  return `'${String(v).replace(/'/g, "\\'")}'`;
+}
+
+// ─── Process one day ──────────────────────────────────────────────────────────
+async function processDay(date, stats, links, funnelMap) {
+  const entries = Object.values(stats.uniqueUsersByDate ?? {});
+  const dayEntries = entries.filter(e => {
+    // Shift UTC to Rome (+2h) for date matching
+    const d = new Date(e.date); d.setHours(d.getHours() + 2);
+    return d.toISOString().split('T')[0] === date;
+  });
+
+  if (dayEntries.length === 0) {
+    console.log(`  ⚠  Nessun dato per ${date}`);
+    return;
+  }
+
+  // Build folder name map from links
+  const linkFolderMap = new Map();
+  for (const link of links) {
+    for (const folder of (link.folders ?? [])) {
+      if (typeof folder === 'object' && folder.name) linkFolderMap.set(link._id, folder.name);
+    }
+  }
+
+  // Build funnel map lookup
+  const funnelById   = new Map(funnelMap.map(e => [e.link_id, e]));
+  const funnelBySlug = new Map(funnelMap.map(e => [e.slug, e]));
+
+  // Build link → of_clicks map from btn_v
+  const ofClicksMap = new Map();
+  for (const link of links) {
+    const total = (link.links ?? [])
+      .filter(btn => btn.url?.includes('onlyfans.com'))
+      .reduce((s, btn) => s + (btn.btn_v ?? 0), 0);
+    if (total > 0) ofClicksMap.set(link._id, total);
+  }
+
+  // Build daily_link_stats rows
+  const linkRows = dayEntries.map(e => {
+    const folder     = linkFolderMap.get(e.id) ?? null;
+    const funnel     = funnelById.get(e.id) ?? funnelBySlug.get(e.u);
+    const clicks     = Math.max(0, (e.clicks ?? 0) - (e.bots ?? 0));
+    const bots       = e.bots ?? 0;
+    const of_clicks  = ofClicksMap.get(e.id) ?? 0;
+    return `(DATE('${date}'), ${sq(e.id)}, ${sq(e.u)}, ${sq(e.host)}, ${sq(folder)}, ${clicks}, ${bots}, ${of_clicks}, ${sq(funnel?.source_channel ?? null)}, ${sq(funnel?.funnel_stage ?? null)})`;
+  });
+
+  // Build daily_country_stats rows (aggregate across links for the day)
+  const countryTotals = new Map();
+  for (const e of dayEntries) {
+    for (const c of (e.countries ?? [])) {
+      const prev = countryTotals.get(c.country) ?? 0;
+      countryTotals.set(c.country, prev + (c.visits ?? 0));
+    }
+  }
+  const countryRows = [...countryTotals.entries()]
+    .map(([country, visits]) => `(DATE('${date}'), ${sq(country)}, ${visits})`);
+
+  // Social stats come from the day's aggregate call (passed via stats.socialTraffic)
+  const socialRows = (stats.socialTraffic ?? [])
+    .map(s => `(DATE('${date}'), ${sq(s.name)}, ${s.clicks ?? 0})`);
+
+  // DELETE existing rows for the date, then INSERT
+  const delDate = `DATE('${date}')`;
+  const sqls = [
+    `DELETE FROM ${tbl('ls_daily_link_stats')} WHERE date = ${delDate}`,
+    `DELETE FROM ${tbl('ls_daily_country_stats')} WHERE date = ${delDate}`,
+    `DELETE FROM ${tbl('ls_daily_social_stats')} WHERE date = ${delDate}`,
+  ];
+  if (linkRows.length)    sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks,source_channel,funnel_stage) VALUES ${linkRows.join(',')}`);
+  if (countryRows.length) sqls.push(`INSERT INTO ${tbl('ls_daily_country_stats')} (date,country,visits) VALUES ${countryRows.join(',')}`);
+  if (socialRows.length)  sqls.push(`INSERT INTO ${tbl('ls_daily_social_stats')} (date,channel,clicks) VALUES ${socialRows.join(',')}`);
+
+  for (const sql of sqls) await bqRun(sql, sql.split(' ')[0] + ' ' + sql.split('`')[1]?.split('`')[0]);
+  console.log(`  ✓ ${date}: ${dayEntries.length} link, ${countryTotals.size} paesi`);
+}
+
+// ─── Upsert links metadata ────────────────────────────────────────────────────
+async function upsertLinks(links) {
+  const folderIdToName = new Map();
+  for (const link of links) {
+    for (const f of (link.folders ?? [])) {
+      if (typeof f === 'object') folderIdToName.set(f._id, f.name);
+    }
+  }
+
+  const rows = links.map(link => {
+    const folder = (link.folders ?? [])
+      .map(f => typeof f === 'object' ? f.name : null).filter(Boolean)[0] ?? null;
+    return `(${sq(link._id)}, ${sq(link.u)}, ${sq(link.domain)}, ${sq(link.n)}, ${sq(folder)}, ${link.enabled ? 'TRUE' : 'FALSE'}, TIMESTAMP('${link.created_at ?? new Date().toISOString()}'), CURRENT_TIMESTAMP())`;
+  });
+
+  if (rows.length === 0) return;
+  await bqRun(`DELETE FROM ${tbl('ls_links')} WHERE TRUE`, 'DELETE ls_links');
+  await bqRun(`INSERT INTO ${tbl('ls_links')} (link_id,slug,domain,name,folder_name,enabled,created_at,updated_at) VALUES ${rows.join(',')}`, 'INSERT ls_links');
+  console.log(`  ✓ ls_links: ${rows.length} righe`);
+}
+
+// ─── Upsert funnel map ────────────────────────────────────────────────────────
+async function upsertFunnelMap(entries) {
+  if (entries.length === 0) return;
+  const rows = entries.map(e =>
+    `(${sq(e.link_id)}, ${sq(e.slug)}, ${sq(e.domain)}, ${sq(e.folder)}, ${sq(e.funnel_stage)}, ${sq(e.destination)}, ${sq(e.source_channel)}, ${sq(e.notes)}, CURRENT_TIMESTAMP())`
+  );
+  await bqRun(`DELETE FROM ${tbl('ls_funnel_map')} WHERE TRUE`, 'DELETE ls_funnel_map');
+  await bqRun(`INSERT INTO ${tbl('ls_funnel_map')} (link_id,slug,domain,folder,funnel_stage,destination,source_channel,notes,updated_at) VALUES ${rows.join(',')}`, 'INSERT ls_funnel_map');
+  console.log(`  ✓ ls_funnel_map: ${rows.length} righe`);
+}
+
+// ─── Main ─────────────────────────────────────────────────────────────────────
+async function main() {
+  console.log(`\n🔄  Refresh LinkScale → BigQuery — ${FROM}${FROM !== TO ? ' → ' + TO : ''}\n`);
+
+  // Fetch funnel map from Sheets
+  let funnelMap = [];
+  if (SHEETS_CSV_URL) {
+    const res = await fetch(SHEETS_CSV_URL);
+    if (res.ok) funnelMap = parseCsv(await res.text());
+    console.log(`📊  Funnel map: ${funnelMap.length} righe`);
+  }
+
+  // Upsert links metadata + funnel map (run once)
+  console.log('📡  Fetching LinkScale links + folders...');
+  const [links] = await Promise.all([
+    lsGet(`/api/links?type=get_project_Links&project_id=${LS_PROJECT_ID}`),
+  ]);
+  await upsertLinks(links);
+  await upsertFunnelMap(funnelMap);
+
+  // Process each date
+  for (const date of DATES) {
+    console.log(`\n📅  ${date}`);
+    // Fetch stats for this specific day
+    const stats = await lsGet(
+      `/api/stats-processed?from=${date}T00:00:00.000Z&to=${date}T23:59:59.999Z&timezone=${TZ}&type=all&project_id=${LS_PROJECT_ID}&traffic_data_type=links`
+    );
+    await processDay(date, stats, links, funnelMap);
+  }
+
+  console.log('\n✅  Done!\n');
+}
+
+main().catch(e => { console.error('❌ ', e.message); process.exit(1); });

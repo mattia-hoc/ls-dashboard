@@ -1,0 +1,17 @@
+name = "ls-dashboard"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "52ba17cfcd6f46bc986788e16065f5c4"
+
+# Secrets (set with wrangler secret put):
+#   GCP_PRIVATE_KEY
+#   GCP_SERVICE_ACCOUNT_EMAIL
+
+[vars]
+GCP_PROJECT_ID  = "house-of-creators-358213"
+BQ_DATASET      = "hoc"
+BQ_LOCATION     = "europe-west3"
