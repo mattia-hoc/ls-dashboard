@@ -1,329 +1,300 @@
 export const DASHBOARD_HTML = /* html */ `<!DOCTYPE html>
 <html lang="it">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Dashboard — Laura Sommaruga</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <style>
-  :root {
-    --bg: #0a0a0a;
-    --surface: #141414;
-    --surface2: #1e1e1e;
-    --border: #2a2a2a;
-    --accent: #e100a0;
-    --accent2: #7c3aed;
-    --text: #f0f0f0;
-    --text2: #888;
-    --green: #10b981;
-    --red: #ef4444;
-    --yellow: #f59e0b;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5; min-height: 100vh; }
+:root {
+  --bg:#0a0a0a; --surface:#141414; --surface2:#1e1e1e; --border:#2a2a2a;
+  --accent:#e100a0; --accent2:#7c3aed; --accent3:#3b82f6;
+  --text:#f0f0f0; --text2:#888;
+  --green:#10b981; --red:#ef4444; --yellow:#f59e0b;
+  --market-it:#e100a0; --market-es:#f59e0b; --market-en:#3b82f6;
+  --sidebar:220px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;min-height:100vh}
 
-  /* Layout */
-  .shell { display: flex; min-height: 100vh; }
-  .sidebar { width: 220px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 24px 0; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-  .main { flex: 1; padding: 28px 32px; overflow-x: hidden; max-width: calc(100vw - 220px); }
+/* ── Layout ── */
+.shell{display:flex;min-height:100vh}
+.sidebar{width:var(--sidebar);flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);padding:24px 0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.main{flex:1;padding:24px 28px;overflow-x:hidden;max-width:calc(100vw - var(--sidebar))}
+.bottomnav{display:none}
 
-  /* Sidebar */
-  .logo { padding: 0 20px 24px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
-  .logo-name { font-size: 15px; font-weight: 700; color: var(--text); }
-  .logo-sub { font-size: 11px; color: var(--text2); margin-top: 2px; }
+/* ── Sidebar ── */
+.logo{padding:0 20px 20px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.logo-name{font-size:15px;font-weight:700}
+.logo-sub{font-size:11px;color:var(--text2);margin-top:2px}
+.nav-label{padding:0 20px 6px;font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.08em}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;color:var(--text2);cursor:pointer;font-size:13px;border-left:3px solid transparent;transition:all .15s}
+.nav-item:hover{color:var(--text);background:var(--surface2)}
+.nav-item.active{color:var(--accent);border-left-color:var(--accent);background:rgba(225,0,160,.07)}
+.nav-icon{font-size:16px;width:20px;text-align:center}
 
-  .nav-label { padding: 0 20px 8px; font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: .08em; }
-  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 20px; color: var(--text2); cursor: pointer; transition: all .15s; font-size: 13px; border-left: 3px solid transparent; }
-  .nav-item:hover { color: var(--text); background: var(--surface2); }
-  .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(225,0,160,.07); }
-  .nav-icon { width: 16px; text-align: center; opacity: .7; }
+/* ── Filters ── */
+.filters{background:var(--surface);border-bottom:1px solid var(--border);padding:10px 28px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+.filter-group{display:flex;align-items:center;gap:6px}
+.filter-label{font-size:11px;color:var(--text2);white-space:nowrap}
+select,input[type=date]{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:12px;outline:none;cursor:pointer}
+select:focus,input[type=date]:focus{border-color:var(--accent)}
+.toggle-group{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.toggle-btn{padding:5px 12px;font-size:12px;color:var(--text2);background:var(--surface2);cursor:pointer;border:none;transition:all .15s}
+.toggle-btn.active{background:var(--accent);color:#fff}
+.btn-refresh{margin-left:auto;padding:6px 16px;background:var(--accent);color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;font-weight:600;transition:opacity .15s;white-space:nowrap}
+.btn-refresh:hover{opacity:.8}
+.btn-refresh:disabled{opacity:.4;cursor:default}
 
-  /* Filters panel */
-  .filters { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 32px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; position: sticky; top: 0; z-index: 10; }
-  .filter-group { display: flex; align-items: center; gap: 8px; }
-  .filter-label { font-size: 11px; color: var(--text2); white-space: nowrap; }
-  select, input[type=date] { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; outline: none; cursor: pointer; }
-  select:focus, input[type=date]:focus { border-color: var(--accent); }
-  .toggle-group { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-  .toggle-btn { padding: 5px 14px; font-size: 12px; color: var(--text2); background: var(--surface2); cursor: pointer; border: none; transition: all .15s; }
-  .toggle-btn.active { background: var(--accent); color: #fff; }
-  .btn-refresh { margin-left: auto; padding: 6px 16px; background: var(--accent); color: #fff; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 600; transition: opacity .15s; }
-  .btn-refresh:hover { opacity: .8; }
-  .btn-refresh:disabled { opacity: .4; cursor: default; }
+/* ── Sections ── */
+.section{display:none}.section.active{display:block}
 
-  /* Sections */
-  .section { display: none; }
-  .section.active { display: block; }
+/* ── KPI Grid ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:24px}
+.kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.kpi-label{font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+.kpi-value{font-size:26px;font-weight:700;line-height:1}
+.kpi-sub{font-size:11px;color:var(--text2);margin-top:5px}
 
-  /* KPI cards */
-  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 28px; }
-  .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
-  .kpi-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
-  .kpi-value { font-size: 28px; font-weight: 700; line-height: 1; }
-  .kpi-sub { font-size: 11px; color: var(--text2); margin-top: 6px; }
-  .kpi-trend { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; margin-top: 6px; }
-  .trend-up { color: var(--green); }
-  .trend-down { color: var(--red); }
+/* ── Chart cards ── */
+.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+.chart-full{grid-column:1/-1}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px}
+.chart-title{font-size:13px;font-weight:600;margin-bottom:14px}
+.chart-wrap{position:relative;height:220px}
+.chart-wrap.tall{height:270px}
+.chart-wrap.short{height:180px}
 
-  /* Charts */
-  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
-  .chart-full { grid-column: 1 / -1; }
-  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
-  .chart-title { font-size: 13px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
-  .chart-wrap { position: relative; height: 220px; }
-  .chart-wrap.tall { height: 280px; }
+/* ── Mercati ── */
+.market-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.market-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.market-header{display:flex;align-items:center;justify-content:space-between}
+.market-badge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;letter-spacing:.05em}
+.market-badge.IT{background:rgba(225,0,160,.15);color:var(--market-it)}
+.market-badge.ES{background:rgba(245,158,11,.15);color:var(--market-es)}
+.market-badge.EN{background:rgba(59,130,246,.15);color:var(--market-en)}
+.market-total{font-size:28px;font-weight:700}
+.market-sub{font-size:11px;color:var(--text2);margin-top:2px}
+.market-donut{position:relative;height:180px}
+.market-links{margin-top:4px}
+.market-link-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px}
+.market-link-row:last-child{border-bottom:none}
+.market-link-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.market-link-name{flex:1;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.market-link-val{font-weight:600;white-space:nowrap}
+.market-link-pct{color:var(--text2);font-size:11px;width:36px;text-align:right}
 
-  /* Funnel */
-  .funnel-wrap { display: flex; align-items: stretch; gap: 0; margin-top: 8px; }
-  .funnel-stage { flex: 1; background: var(--surface2); border: 1px solid var(--border); padding: 16px; text-align: center; position: relative; }
-  .funnel-stage:not(:last-child)::after { content: '→'; position: absolute; right: -12px; top: 50%; transform: translateY(-50%); color: var(--text2); font-size: 18px; z-index: 1; background: var(--bg); padding: 4px; }
-  .funnel-stage:first-child { border-radius: 8px 0 0 8px; }
-  .funnel-stage:last-child { border-radius: 0 8px 8px 0; }
-  .funnel-stage-label { font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 8px; }
-  .funnel-stage-value { font-size: 24px; font-weight: 700; }
-  .funnel-stage-sub { font-size: 11px; color: var(--text2); margin-top: 4px; }
-  .funnel-drop { font-size: 11px; margin-top: 6px; }
-  .funnel-bar { height: 4px; border-radius: 2px; margin-top: 10px; background: var(--accent); transition: width .5s; }
-  .funnel-stage:nth-child(1) .funnel-bar { background: var(--accent); }
-  .funnel-stage:nth-child(2) .funnel-bar { background: var(--accent2); }
-  .funnel-stage:nth-child(3) .funnel-bar { background: var(--green); }
-  .funnel-stage:nth-child(4) .funnel-bar { background: var(--yellow); }
+/* ── Funnel ── */
+.funnel-wrap{display:flex;align-items:stretch;gap:0;margin-top:8px}
+.funnel-stage{flex:1;background:var(--surface2);border:1px solid var(--border);padding:14px;text-align:center;position:relative}
+.funnel-stage:not(:last-child)::after{content:'→';position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--text2);font-size:18px;z-index:1;background:var(--bg);padding:4px}
+.funnel-stage:first-child{border-radius:8px 0 0 8px}.funnel-stage:last-child{border-radius:0 8px 8px 0}
+.funnel-stage-label{font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.funnel-stage-value{font-size:22px;font-weight:700}
+.funnel-stage-sub{font-size:11px;color:var(--text2);margin-top:4px}
+.funnel-drop{font-size:11px;margin-top:5px;color:var(--red)}
+.funnel-bar{height:3px;border-radius:2px;margin-top:8px;background:var(--accent)}
 
-  /* Table */
-  .table-wrap { overflow-x: auto; margin-top: 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; padding: 10px 12px; font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
-  th:hover { color: var(--text); }
-  td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-  tr:last-child td { border-bottom: none; }
-  tr:hover td { background: var(--surface2); }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-  .badge-awareness { background: rgba(124,58,237,.2); color: #a78bfa; }
-  .badge-interest { background: rgba(59,130,246,.2); color: #93c5fd; }
-  .badge-consideration { background: rgba(245,158,11,.2); color: #fcd34d; }
-  .badge-conversion { background: rgba(16,185,129,.2); color: #6ee7b7; }
-  .badge-null { background: var(--surface2); color: var(--text2); }
-  .ctr-bar { display: flex; align-items: center; gap: 8px; }
-  .ctr-track { flex: 1; height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; max-width: 60px; }
-  .ctr-fill { height: 100%; background: var(--accent); border-radius: 2px; }
+/* ── Links table ── */
+.table-wrap{overflow-x:auto;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:9px 12px;font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none}
+th:hover{color:var(--text)}
+td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--surface2)}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;text-transform:uppercase}
+.badge-awareness{background:rgba(124,58,237,.2);color:#a78bfa}
+.badge-interest{background:rgba(59,130,246,.2);color:#93c5fd}
+.badge-consideration{background:rgba(245,158,11,.2);color:#fcd34d}
+.badge-conversion{background:rgba(16,185,129,.2);color:#6ee7b7}
+.badge-null{background:var(--surface2);color:var(--text2)}
+.ctr-bar{display:flex;align-items:center;gap:6px}
+.ctr-track{flex:1;height:4px;background:var(--surface2);border-radius:2px;overflow:hidden;max-width:56px}
+.ctr-fill{height:100%;background:var(--accent);border-radius:2px}
 
-  /* Loading / error */
-  .loading { display: flex; align-items: center; justify-content: center; height: 200px; color: var(--text2); font-size: 13px; }
-  .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; margin-right: 10px; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .error-box { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3); border-radius: 8px; padding: 16px 20px; color: #fca5a5; font-size: 13px; margin-bottom: 20px; }
+/* ── Geo ── */
+.geo-row{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.geo-country{width:30px;font-size:11px;color:var(--text2);font-weight:600}
+.geo-bar-wrap{flex:1;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.geo-bar{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.geo-value{font-size:12px;color:var(--text2);width:56px;text-align:right}
 
-  /* Geo table */
-  .geo-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-  .geo-country { width: 30px; font-size: 11px; color: var(--text2); font-weight: 600; }
-  .geo-bar-wrap { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
-  .geo-bar { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
-  .geo-value { font-size: 12px; color: var(--text2); width: 60px; text-align: right; }
+/* ── Loading / Error ── */
+.loading{display:flex;align-items:center;justify-content:center;height:160px;color:var(--text2);font-size:13px}
+.spinner{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin-right:10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.error-box{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:14px 18px;color:#fca5a5;font-size:13px;margin-bottom:16px}
 
-  /* Responsive */
-  @media (max-width: 900px) {
-    .sidebar { display: none; }
-    .main { padding: 16px; max-width: 100vw; }
-    .chart-grid { grid-template-columns: 1fr; }
-    .funnel-wrap { flex-direction: column; }
-    .funnel-stage:not(:last-child)::after { content: '↓'; right: 50%; top: auto; bottom: -14px; }
-    .funnel-stage:first-child, .funnel-stage:last-child, .funnel-stage { border-radius: 8px; margin-bottom: 2px; }
-  }
+/* ── Mobile ── */
+@media(max-width:768px){
+  .sidebar{display:none}
+  .main{padding:12px 14px;max-width:100vw}
+  .bottomnav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);z-index:100;padding-bottom:env(safe-area-inset-bottom)}
+  .bottomnav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;color:var(--text2);cursor:pointer;font-size:10px;transition:color .15s}
+  .bottomnav-item.active{color:var(--accent)}
+  .bottomnav-icon{font-size:20px}
+  body{padding-bottom:70px}
+  .filters{padding:8px 12px;gap:8px}
+  .kpi-grid{grid-template-columns:1fr 1fr}
+  .chart-grid{grid-template-columns:1fr}
+  .market-grid{grid-template-columns:1fr}
+  .funnel-wrap{flex-direction:column}
+  .funnel-stage:not(:last-child)::after{content:'↓';right:50%;bottom:-14px;top:auto}
+  .funnel-stage{border-radius:8px;margin-bottom:2px}
+}
+@media(max-width:380px){
+  .kpi-grid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
 <div class="shell">
-
-<!-- Sidebar -->
+<!-- Sidebar desktop -->
 <nav class="sidebar">
   <div class="logo">
     <div class="logo-name">Laura Sommaruga</div>
     <div class="logo-sub">Linkscale Dashboard</div>
   </div>
   <div class="nav-label">Sezioni</div>
-  <div class="nav-item active" data-section="overview">
-    <span class="nav-icon">◈</span> Overview
-  </div>
-  <div class="nav-item" data-section="channels">
-    <span class="nav-icon">⊞</span> Canali
-  </div>
-  <div class="nav-item" data-section="funnel">
-    <span class="nav-icon">⌥</span> Funnel
-  </div>
-  <div class="nav-item" data-section="links">
-    <span class="nav-icon">⊡</span> Link
-  </div>
-  <div class="nav-item" data-section="geo">
-    <span class="nav-icon">◎</span> Geo
-  </div>
+  <div class="nav-item active" data-section="overview"><span class="nav-icon">◈</span>Overview</div>
+  <div class="nav-item" data-section="mercati"><span class="nav-icon">🌍</span>Mercati</div>
+  <div class="nav-item" data-section="channels"><span class="nav-icon">⊞</span>Canali</div>
+  <div class="nav-item" data-section="funnel"><span class="nav-icon">⌥</span>Funnel</div>
+  <div class="nav-item" data-section="links"><span class="nav-icon">⊡</span>Link</div>
+  <div class="nav-item" data-section="geo"><span class="nav-icon">◎</span>Geo</div>
 </nav>
 
-<!-- Main -->
-<div style="flex:1; display:flex; flex-direction:column;">
+<div style="flex:1;display:flex;flex-direction:column;min-width:0">
+<!-- Filters -->
+<div class="filters">
+  <div class="filter-group"><span class="filter-label">Dal</span><input type="date" id="f-from"/></div>
+  <div class="filter-group"><span class="filter-label">Al</span><input type="date" id="f-to"/></div>
+  <div class="filter-group"><span class="filter-label">Canale</span>
+    <select id="f-folder"><option value="">Tutti</option></select>
+  </div>
+  <div class="filter-group"><span class="filter-label">Grana</span>
+    <div class="toggle-group">
+      <button class="toggle-btn active" data-gran="day">Giorno</button>
+      <button class="toggle-btn" data-gran="week">Sett.</button>
+    </div>
+  </div>
+  <button class="btn-refresh" id="btn-refresh">↻ Aggiorna</button>
+</div>
 
-  <!-- Filters bar -->
-  <div class="filters">
-    <div class="filter-group">
-      <span class="filter-label">Dal</span>
-      <input type="date" id="f-from" />
-    </div>
-    <div class="filter-group">
-      <span class="filter-label">Al</span>
-      <input type="date" id="f-to" />
-    </div>
-    <div class="filter-group">
-      <span class="filter-label">Canale</span>
-      <select id="f-folder">
-        <option value="">Tutti</option>
-      </select>
-    </div>
-    <div class="filter-group">
-      <span class="filter-label">Granularità</span>
-      <div class="toggle-group">
-        <button class="toggle-btn active" data-gran="day">Giorno</button>
-        <button class="toggle-btn" data-gran="week">Settimana</button>
+<div class="main">
+  <div id="error-box" class="error-box" style="display:none"></div>
+
+  <!-- Overview -->
+  <div id="s-overview" class="section active">
+    <div class="kpi-grid" id="kpi-grid"><div class="loading"><div class="spinner"></div>Caricamento...</div></div>
+    <div class="chart-grid">
+      <div class="chart-card chart-full">
+        <div class="chart-title">Visite giornaliere — Reali vs Bot</div>
+        <div class="chart-wrap tall"><canvas id="chart-daily"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Sorgente social</div>
+        <div class="chart-wrap short"><canvas id="chart-social"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Top referrer</div>
+        <div class="chart-wrap short"><canvas id="chart-referrers"></canvas></div>
       </div>
     </div>
-    <button class="btn-refresh" id="btn-refresh">↻ Aggiorna</button>
   </div>
 
-  <div class="main">
-    <div id="error-box" class="error-box" style="display:none;"></div>
+  <!-- Mercati -->
+  <div id="s-mercati" class="section">
+    <div class="market-grid" id="market-grid">
+      <div class="loading"><div class="spinner"></div>Caricamento mercati...</div>
+    </div>
+  </div>
 
-    <!-- Overview -->
-    <div id="s-overview" class="section active">
-      <div class="kpi-grid" id="kpi-grid">
-        <div class="loading"><div class="spinner"></div> Caricamento...</div>
-      </div>
-      <div class="chart-grid">
-        <div class="chart-card chart-full">
-          <div class="chart-title">Visite giornaliere — Reali vs Bot</div>
-          <div class="chart-wrap tall"><canvas id="chart-daily"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-title">Sorgente social</div>
-          <div class="chart-wrap"><canvas id="chart-social"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-title">Top referrer</div>
-          <div class="chart-wrap"><canvas id="chart-referrers"></canvas></div>
-        </div>
+  <!-- Canali -->
+  <div id="s-channels" class="section">
+    <div class="chart-grid">
+      <div class="chart-card chart-full">
+        <div class="chart-title">Visite per canale</div>
+        <div class="chart-wrap"><canvas id="chart-folders"></canvas></div>
       </div>
     </div>
+  </div>
 
-    <!-- Channels -->
-    <div id="s-channels" class="section">
-      <div class="chart-grid">
-        <div class="chart-card chart-full">
-          <div class="chart-title">Visite per canale</div>
-          <div class="chart-wrap"><canvas id="chart-folders"></canvas></div>
-        </div>
+  <!-- Funnel -->
+  <div id="s-funnel" class="section">
+    <div class="chart-card" style="margin-bottom:16px">
+      <div class="chart-title">Funnel traffico → OF</div>
+      <div id="funnel-vis" class="funnel-wrap"><div class="loading"><div class="spinner"></div>Caricamento...</div></div>
+      <div style="margin-top:12px;font-size:11px;color:var(--text2)">* Click proxy OF da btn_v. Conversione reale stimata al 25-50% per perdita cookie.</div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Trend visite vs mercati</div>
+      <div class="chart-wrap tall"><canvas id="chart-funnel-trend"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Link -->
+  <div id="s-links" class="section">
+    <div class="chart-card">
+      <div class="chart-title">Performance link <span id="links-count" style="color:var(--text2);font-weight:400"></span></div>
+      <div class="table-wrap">
+        <table id="links-table">
+          <thead><tr>
+            <th data-col="slug">Slug</th>
+            <th data-col="folder_name">Cartella</th>
+            <th data-col="visits">Visite ↓</th>
+            <th data-col="of_clicks">Click OF</th>
+            <th data-col="ctr">CTR</th>
+            <th data-col="bots">Bot</th>
+          </tr></thead>
+          <tbody id="links-tbody"><tr><td colspan="6"><div class="loading"><div class="spinner"></div>Caricamento...</div></td></tr></tbody>
+        </table>
       </div>
     </div>
+  </div>
 
-    <!-- Funnel -->
-    <div id="s-funnel" class="section">
-      <div class="chart-card" style="margin-bottom:20px;">
-        <div class="chart-title">Funnel traffico → OF</div>
-        <div id="funnel-vis" class="funnel-wrap">
-          <div class="loading"><div class="spinner"></div> Caricamento...</div>
-        </div>
-        <div style="margin-top:16px; font-size:11px; color:var(--text2);">
-          * Il click proxy su OF è calcolato dai btn_v (click sui pulsanti OF nelle landing page).
-          La conversione reale su OF è stimata al 25–50% a causa della perdita cookie.
-        </div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-title">Trend conversion proxy (click OF) vs Visite</div>
-        <div class="chart-wrap tall"><canvas id="chart-funnel-trend"></canvas></div>
-      </div>
+  <!-- Geo -->
+  <div id="s-geo" class="section">
+    <div class="chart-card">
+      <div class="chart-title">Traffico per paese (top 20)</div>
+      <div id="geo-list" style="padding-top:8px"><div class="loading"><div class="spinner"></div>Caricamento...</div></div>
     </div>
-
-    <!-- Links table -->
-    <div id="s-links" class="section">
-      <div class="chart-card">
-        <div class="chart-title">Performance link <span id="links-count" style="color:var(--text2); font-weight:400;"></span></div>
-        <div class="table-wrap">
-          <table id="links-table">
-            <thead>
-              <tr>
-                <th data-col="slug">Slug</th>
-                <th data-col="source_channel">Canale</th>
-                <th data-col="funnel_stage">Fase</th>
-                <th data-col="visits">Visite ↓</th>
-                <th data-col="unique_visitors">Unici</th>
-                <th data-col="of_clicks">Click OF</th>
-                <th data-col="ctr">CTR</th>
-                <th data-col="bots">Bot</th>
-              </tr>
-            </thead>
-            <tbody id="links-tbody">
-              <tr><td colspan="8"><div class="loading"><div class="spinner"></div> Caricamento...</div></td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- Geo -->
-    <div id="s-geo" class="section">
-      <div class="chart-card">
-        <div class="chart-title">Traffico per paese (top 15)</div>
-        <div id="geo-list" style="padding-top:8px;">
-          <div class="loading"><div class="spinner"></div> Caricamento...</div>
-        </div>
-      </div>
-    </div>
-
-  </div><!-- /main -->
+  </div>
+</div><!-- /main -->
 </div><!-- /flex -->
 </div><!-- /shell -->
 
+<!-- Bottom nav mobile -->
+<nav class="bottomnav">
+  <div class="bottomnav-item active" data-section="overview"><span class="bottomnav-icon">◈</span>Overview</div>
+  <div class="bottomnav-item" data-section="mercati"><span class="bottomnav-icon">🌍</span>Mercati</div>
+  <div class="bottomnav-item" data-section="channels"><span class="bottomnav-icon">⊞</span>Canali</div>
+  <div class="bottomnav-item" data-section="links"><span class="bottomnav-icon">⊡</span>Link</div>
+  <div class="bottomnav-item" data-section="geo"><span class="bottomnav-icon">◎</span>Geo</div>
+</nav>
+
 <script>
-// ─── State ───────────────────────────────────────────────────────────────────
-const state = {
-  granularity: 'day',
-  sortCol: 'visits',
-  sortDir: -1,
-  data: null,
-  linksData: null,
-  foldersData: null,
-  loading: false,
-};
+// ── State ──────────────────────────────────────────────────────────────────
+const state = { granularity:'day', sortCol:'visits', sortDir:-1, data:null, linksData:null, marketsData:null };
 
-// ─── Init dates ───────────────────────────────────────────────────────────────
-function toDateStr(d) {
-  return d.toISOString().split('T')[0];
-}
-function yesterday() {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - 1);
-  return toDateStr(d);
-}
-function daysAgo(n) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - n);
-  return toDateStr(d);
-}
-
+// ── Dates ──────────────────────────────────────────────────────────────────
+const toDateStr = d => d.toISOString().split('T')[0];
+function yesterday(){ const d=new Date(); d.setUTCDate(d.getUTCDate()-1); return toDateStr(d); }
+function daysAgo(n){ const d=new Date(); d.setUTCDate(d.getUTCDate()-n); return toDateStr(d); }
 document.getElementById('f-to').value = yesterday();
 document.getElementById('f-from').value = daysAgo(30);
 
-// ─── Navigation ──────────────────────────────────────────────────────────────
+// ── Navigation ─────────────────────────────────────────────────────────────
 let activeSection = 'overview';
-document.querySelectorAll('.nav-item').forEach(el => {
-  el.addEventListener('click', () => {
-    const sec = el.dataset.section;
-    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-    el.classList.add('active');
-    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-    document.getElementById('s-' + sec).classList.add('active');
-    activeSection = sec;
-    if (sec === 'links' && !state.linksData) loadLinks();
-  });
-});
-
-// ─── Granularity toggle ───────────────────────────────────────────────────────
+function switchSection(sec) {
+  document.querySelectorAll('.nav-item,.bottomnav-item').forEach(el => el.classList.toggle('active', el.dataset.section === sec));
+  document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === 's-'+sec));
+  activeSection = sec;
+  if (sec === 'links' && !state.linksData) loadLinks();
+  if (sec === 'mercati' && !state.marketsData) loadMarkets();
+}
+document.querySelectorAll('.nav-item,.bottomnav-item').forEach(el => el.addEventListener('click', () => switchSection(el.dataset.section)));
 document.querySelectorAll('.toggle-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
@@ -332,484 +303,309 @@ document.querySelectorAll('.toggle-btn').forEach(btn => {
     if (state.data) renderAll();
   });
 });
+document.getElementById('btn-refresh').addEventListener('click', load);
 
-// ─── Refresh ─────────────────────────────────────────────────────────────────
-document.getElementById('btn-refresh').addEventListener('click', () => load());
-
-// ─── Folder filter populate ───────────────────────────────────────────────────
-function populateFolderFilter(folders) {
-  const sel = document.getElementById('f-folder');
-  while (sel.options.length > 1) sel.remove(1);
-  folders.forEach(f => {
-    const o = document.createElement('option');
-    o.value = f.id;
-    o.textContent = f.name;
-    sel.appendChild(o);
-  });
-}
-
-// ─── API fetch helpers ────────────────────────────────────────────────────────
+// ── API ────────────────────────────────────────────────────────────────────
 async function apiFetch(path) {
   const from = document.getElementById('f-from').value;
-  const to = document.getElementById('f-to').value;
-  const url = path + (path.includes('?') ? '&' : '?') + 'from=' + from + '&to=' + to;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('API ' + res.status + ': ' + await res.text());
+  const to   = document.getElementById('f-to').value;
+  const sep  = path.includes('?') ? '&' : '?';
+  const res  = await fetch(path + sep + 'from='+from+'&to='+to);
+  if (!res.ok) throw new Error('API '+res.status+': '+await res.text());
   return res.json();
 }
 
-function showError(msg) {
-  const box = document.getElementById('error-box');
-  box.textContent = '⚠ ' + msg;
-  box.style.display = 'block';
-}
-function hideError() {
-  document.getElementById('error-box').style.display = 'none';
+function showError(msg){ const b=document.getElementById('error-box'); b.textContent='⚠ '+msg; b.style.display='block'; }
+function hideError(){ document.getElementById('error-box').style.display='none'; }
+
+function populateFolderFilter(folders) {
+  const sel = document.getElementById('f-folder');
+  while (sel.options.length > 1) sel.remove(1);
+  (folders||[]).forEach(f => { const o=document.createElement('option'); o.value=f.id||f.name; o.textContent=f.name; sel.appendChild(o); });
 }
 
-// ─── Load ─────────────────────────────────────────────────────────────────────
+// ── Load ───────────────────────────────────────────────────────────────────
 async function load() {
-  if (state.loading) return;
-  state.loading = true;
-  hideError();
   const btn = document.getElementById('btn-refresh');
-  btn.disabled = true;
-  btn.textContent = '↻ Caricamento...';
-
+  btn.disabled=true; btn.textContent='↻ Caric...'; hideError();
+  state.linksData=null; state.marketsData=null;
   try {
-    const overview = await apiFetch('/api/overview');
-    state.data = overview;
-    // folders data is embedded in overview
-    state.foldersData = { folders: overview.folders ?? [], date_range: overview.date_range };
-    populateFolderFilter(overview.folders ?? []);
-    state.linksData = null; // reset so links reload with new dates
+    state.data = await apiFetch('/api/overview');
+    populateFolderFilter(state.data.folders);
     renderAll();
-    if (activeSection === 'links') loadLinks();
-  } catch (e) {
-    showError(e.message);
-  } finally {
-    state.loading = false;
-    btn.disabled = false;
-    btn.textContent = '↻ Aggiorna';
-  }
+    if (activeSection==='links')   loadLinks();
+    if (activeSection==='mercati') loadMarkets();
+  } catch(e){ showError(e.message); }
+  finally { btn.disabled=false; btn.textContent='↻ Aggiorna'; }
 }
 
 async function loadLinks() {
-  const folderId = document.getElementById('f-folder').value;
-  const tbody = document.getElementById('links-tbody');
-  tbody.innerHTML = '<tr><td colspan="8"><div class="loading"><div class="spinner"></div> Caricamento link...</div></td></tr>';
+  document.getElementById('links-tbody').innerHTML = '<tr><td colspan="6"><div class="loading"><div class="spinner"></div>Caricamento...</div></td></tr>';
   try {
-    const path = '/api/links' + (folderId ? '?folder_id=' + folderId : '');
-    state.linksData = await apiFetch(path);
+    const folder = document.getElementById('f-folder').value;
+    state.linksData = await apiFetch('/api/links'+(folder?'?folder='+encodeURIComponent(folder):''));
     renderLinks();
-  } catch (e) {
-    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--red);padding:16px;">' + e.message + '</td></tr>';
-  }
+  } catch(e){ document.getElementById('links-tbody').innerHTML='<tr><td colspan="6" style="color:var(--red);padding:16px">'+e.message+'</td></tr>'; }
 }
 
-// ─── Render all sections ──────────────────────────────────────────────────────
+async function loadMarkets() {
+  document.getElementById('market-grid').innerHTML = '<div class="loading"><div class="spinner"></div>Caricamento mercati...</div>';
+  try {
+    state.marketsData = await apiFetch('/api/markets');
+    renderMarkets();
+  } catch(e){ document.getElementById('market-grid').innerHTML='<div style="color:var(--red);padding:16px">'+e.message+'</div>'; }
+}
+
+// ── Rendering ──────────────────────────────────────────────────────────────
 function renderAll() {
-  renderKPIs();
-  renderDailyChart();
-  renderSocialChart();
-  renderReferrersChart();
-  renderFolderChart();
-  renderFunnel();
-  renderFunnelTrend();
-  renderGeo();
+  renderKPIs(); renderDaily(); renderSocial(); renderReferrers(); renderFolders(); renderFunnel(); renderGeo();
 }
 
-// ─── Number formatter ─────────────────────────────────────────────────────────
-function fmt(n) {
-  if (n === undefined || n === null) return '—';
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+const fmt = n => {
+  if (n==null) return '—';
+  if (n>=1000000) return (n/1000000).toFixed(1)+'M';
+  if (n>=1000) return (n/1000).toFixed(1)+'K';
   return n.toLocaleString('it-IT');
-}
+};
 
-// ─── KPI cards ───────────────────────────────────────────────────────────────
+// ── KPI Cards ──────────────────────────────────────────────────────────────
 function renderKPIs() {
-  const d = state.data;
-  if (!d) return;
-  const s = d.summary;
-
-  // Sum OF clicks from daily traffic urls — approximate from trafficByUrls
-  const botRate = s.totalCount > 0 ? Math.round((s.botCount / s.totalCount) * 100) : 0;
-
-  // Social: sum all
-  const socialTotal = (d.social_traffic || []).reduce((a, b) => a + b.clicks, 0);
-  const igTraffic = (d.social_traffic || []).find(x => x.name === 'Instagram');
-  const igShare = socialTotal > 0 && igTraffic
-    ? Math.round((igTraffic.clicks / socialTotal) * 100) + '%'
-    : '—';
-
-  const cards = [
-    { label: 'Visite totali', value: fmt(s.totalCount), sub: 'periodo selezionato' },
-    { label: 'Visite reali', value: fmt(s.userCount), sub: 'bot esclusi' },
-    { label: 'Visitatori unici', value: fmt(s.uniqueUsers), sub: fmt(s.uniqueUsersNormal) + ' normali' },
-    { label: 'Bot filtrati', value: fmt(s.botCount), sub: botRate + '% del totale' },
-    { label: 'Da Instagram', value: fmt(igTraffic?.clicks), sub: igShare + ' del social' },
-    { label: 'Social totale', value: fmt(socialTotal), sub: (d.social_traffic || []).length + ' canali attivi' },
-  ];
-
-  document.getElementById('kpi-grid').innerHTML = cards.map(c => \`
-    <div class="kpi-card">
-      <div class="kpi-label">\${c.label}</div>
-      <div class="kpi-value">\${c.value}</div>
-      <div class="kpi-sub">\${c.sub}</div>
-    </div>
-  \`).join('');
+  const d=state.data; if(!d) return;
+  const s=d.summary;
+  const botRate = s.totalCount>0 ? Math.round(s.botCount/s.totalCount*100):'—';
+  const social  = (d.social_traffic||[]).reduce((a,b)=>a+(b.clicks||0),0);
+  const ig      = (d.social_traffic||[]).find(x=>x.name==='Instagram');
+  document.getElementById('kpi-grid').innerHTML = [
+    {l:'Visite totali',  v:fmt(s.totalCount),  s:'periodo selezionato'},
+    {l:'Visite reali',   v:fmt(s.userCount),   s:'bot esclusi'},
+    {l:'Visitatori unici',v:fmt(s.uniqueUsers), s:'sessioni distinte'},
+    {l:'Bot filtrati',   v:fmt(s.botCount),    s:botRate+'% del totale'},
+    {l:'Da Instagram',   v:fmt(ig?.clicks),    s:'principale sorgente'},
+    {l:'Social totale',  v:fmt(social),        s:(d.social_traffic||[]).length+' canali'},
+  ].map(c=>\`<div class="kpi-card"><div class="kpi-label">\${c.l}</div><div class="kpi-value">\${c.v}</div><div class="kpi-sub">\${c.s}</div></div>\`).join('');
 }
 
-// ─── Charts config helper ─────────────────────────────────────────────────────
-function darkDefaults() {
-  Chart.defaults.color = '#888';
-  Chart.defaults.borderColor = '#2a2a2a';
-  Chart.defaults.backgroundColor = 'transparent';
-}
-darkDefaults();
+// ── Charts helpers ─────────────────────────────────────────────────────────
+Chart.defaults.color='#888'; Chart.defaults.borderColor='#2a2a2a';
+const charts={};
+function destroyChart(id){ if(charts[id]){charts[id].destroy();delete charts[id];} }
 
-let charts = {};
-function destroyChart(id) {
-  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
-}
-
-// ─── Daily chart ──────────────────────────────────────────────────────────────
-function aggregateByWeek(daily) {
-  const weeks = {};
-  daily.forEach(d => {
-    const date = new Date(d.date);
-    // ISO week start (Monday)
-    const day = date.getUTCDay() || 7;
-    const weekStart = new Date(date);
-    weekStart.setUTCDate(date.getUTCDate() - day + 1);
-    const key = toDateStr(weekStart);
-    if (!weeks[key]) weeks[key] = { date: key, count: 0, users: 0, bots: 0 };
-    weeks[key].count += d.count || 0;
-    weeks[key].users += d.users || 0;
-    weeks[key].bots += d.bots || 0;
+function aggregateByWeek(arr){
+  const w={};
+  arr.forEach(d=>{
+    const dt=new Date(d.date), day=dt.getUTCDay()||7;
+    const ws=new Date(dt); ws.setUTCDate(dt.getUTCDate()-day+1);
+    const k=toDateStr(ws);
+    if(!w[k]) w[k]={date:k,users:0,bots:0};
+    w[k].users+=(d.users||0); w[k].bots+=(d.bots||0);
   });
-  return Object.values(weeks).sort((a, b) => a.date.localeCompare(b.date));
+  return Object.values(w).sort((a,b)=>a.date.localeCompare(b.date));
 }
 
-function renderDailyChart() {
-  const d = state.data;
-  if (!d?.daily_traffic) return;
-  let traffic = d.daily_traffic || [];
-  if (state.granularity === 'week') traffic = aggregateByWeek(traffic);
-
-  const labels = traffic.map(t => t.date);
-  const users = traffic.map(t => t.users || 0);
-  const bots = traffic.map(t => t.bots || 0);
-
+// ── Daily chart ────────────────────────────────────────────────────────────
+function renderDaily(){
+  const d=state.data; if(!d?.daily_traffic) return;
+  let t=d.daily_traffic;
+  if(state.granularity==='week') t=aggregateByWeek(t);
   destroyChart('daily');
-  const ctx = document.getElementById('chart-daily').getContext('2d');
-  charts['daily'] = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Visite reali',
-          data: users,
-          borderColor: '#e100a0',
-          backgroundColor: 'rgba(225,0,160,.1)',
-          fill: true,
-          tension: .3,
-          pointRadius: state.granularity === 'week' ? 4 : 2,
-        },
-        {
-          label: 'Bot',
-          data: bots,
-          borderColor: '#444',
-          backgroundColor: 'transparent',
-          tension: .3,
-          pointRadius: state.granularity === 'week' ? 4 : 2,
-          borderDash: [4, 4],
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { labels: { boxWidth: 12 } } },
-      scales: {
-        x: { grid: { color: '#1e1e1e' }, ticks: { maxTicksLimit: 10 } },
-        y: { grid: { color: '#1e1e1e' }, beginAtZero: true },
-      },
-    },
+  charts['daily']=new Chart(document.getElementById('chart-daily'),{
+    type:'line',
+    data:{labels:t.map(x=>x.date),datasets:[
+      {label:'Visite reali',data:t.map(x=>x.users||0),borderColor:'#e100a0',backgroundColor:'rgba(225,0,160,.1)',fill:true,tension:.3,pointRadius:state.granularity==='week'?4:2},
+      {label:'Bot',data:t.map(x=>x.bots||0),borderColor:'#444',tension:.3,pointRadius:0,borderDash:[4,4]}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:12}}},scales:{x:{grid:{color:'#1e1e1e'},ticks:{maxTicksLimit:10}},y:{grid:{color:'#1e1e1e'},beginAtZero:true}}}
   });
 }
 
-// ─── Social pie ───────────────────────────────────────────────────────────────
-function renderSocialChart() {
-  const d = state.data;
-  if (!d?.social_traffic?.length) return;
-  const palette = ['#e100a0', '#7c3aed', '#3b82f6', '#10b981', '#f59e0b', '#ef4444'];
-
+// ── Social donut ───────────────────────────────────────────────────────────
+function renderSocial(){
+  const d=state.data; if(!d?.social_traffic?.length) return;
   destroyChart('social');
-  const ctx = document.getElementById('chart-social').getContext('2d');
-  charts['social'] = new Chart(ctx, {
-    type: 'doughnut',
-    data: {
-      labels: d.social_traffic.map(s => s.name),
-      datasets: [{
-        data: d.social_traffic.map(s => s.clicks),
-        backgroundColor: palette,
-        borderWidth: 0,
-        hoverOffset: 6,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { position: 'right', labels: { boxWidth: 12, padding: 14 } },
-      },
-      cutout: '65%',
-    },
+  const pal=['#e100a0','#7c3aed','#3b82f6','#10b981','#f59e0b','#ef4444'];
+  charts['social']=new Chart(document.getElementById('chart-social'),{
+    type:'doughnut',
+    data:{labels:d.social_traffic.map(x=>x.name),datasets:[{data:d.social_traffic.map(x=>x.clicks),backgroundColor:pal,borderWidth:0,hoverOffset:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{boxWidth:12,padding:12}}},cutout:'65%'}
   });
 }
 
-// ─── Referrers bar ────────────────────────────────────────────────────────────
-function renderReferrersChart() {
-  const d = state.data;
-  if (!d?.top_referrers?.length) return;
-  const refs = d.top_referrers.slice(0, 8);
-
+// ── Referrers bar ──────────────────────────────────────────────────────────
+function renderReferrers(){
+  const d=state.data; if(!d?.top_referrers?.length) return;
+  const refs=d.top_referrers.slice(0,6);
   destroyChart('referrers');
-  const ctx = document.getElementById('chart-referrers').getContext('2d');
-  charts['referrers'] = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: refs.map(r => r.name),
-      datasets: [{
-        label: 'Click',
-        data: refs.map(r => r.value),
-        backgroundColor: 'rgba(124,58,237,.6)',
-        borderColor: '#7c3aed',
-        borderWidth: 1,
-        borderRadius: 4,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      indexAxis: 'y',
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { color: '#1e1e1e' }, beginAtZero: true },
-        y: { grid: { display: false } },
-      },
-    },
+  charts['referrers']=new Chart(document.getElementById('chart-referrers'),{
+    type:'bar',
+    data:{labels:refs.map(r=>r.name),datasets:[{label:'Click',data:refs.map(r=>r.value),backgroundColor:'rgba(124,58,237,.6)',borderColor:'#7c3aed',borderWidth:1,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{grid:{color:'#1e1e1e'},beginAtZero:true},y:{grid:{display:false}}}}
   });
 }
 
-// ─── Folder chart ─────────────────────────────────────────────────────────────
-function renderFolderChart() {
-  const d = state.foldersData;
-  if (!d?.folders?.length) return;
-  const folders = d.folders.sort((a, b) => (b.visits || 0) - (a.visits || 0));
-
+// ── Folder bar ─────────────────────────────────────────────────────────────
+function renderFolders(){
+  const d=state.data; if(!d?.folders?.length) return;
+  const folders=[...d.folders].sort((a,b)=>(b.visits||0)-(a.visits||0));
   destroyChart('folders');
-  const ctx = document.getElementById('chart-folders').getContext('2d');
-  charts['folders'] = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: folders.map(f => f.name),
-      datasets: [
-        {
-          label: 'Visite',
-          data: folders.map(f => f.visits || 0),
-          backgroundColor: 'rgba(225,0,160,.7)',
-          borderRadius: 4,
-        },
-        {
-          label: 'Click',
-          data: folders.map(f => f.clicks || 0),
-          backgroundColor: 'rgba(124,58,237,.7)',
-          borderRadius: 4,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { labels: { boxWidth: 12 } } },
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: '#1e1e1e' }, beginAtZero: true },
-      },
-    },
+  charts['folders']=new Chart(document.getElementById('chart-folders'),{
+    type:'bar',
+    data:{labels:folders.map(f=>f.name),datasets:[
+      {label:'Visite',data:folders.map(f=>f.visits||0),backgroundColor:'rgba(225,0,160,.7)',borderRadius:4},
+      {label:'Bot',data:folders.map(f=>f.bots||0),backgroundColor:'rgba(68,68,68,.6)',borderRadius:4}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:12}}},scales:{x:{grid:{display:false}},y:{grid:{color:'#1e1e1e'},beginAtZero:true}}}
   });
 }
 
-// ─── Funnel visualization ─────────────────────────────────────────────────────
-function renderFunnel() {
-  const d = state.data;
-  if (!d) return;
-  const s = d.summary;
-
-  // Estimate stages from available data
-  const awareness = s.userCount;
-  const social_in = (d.social_traffic || []).reduce((a, b) => a + b.clicks, 0);
-
-  // From links: sum all OF clicks (btn_v) — will come from links API if loaded
-  const ofClicks = state.linksData
-    ? state.linksData.links.reduce((a, b) => a + (b.of_clicks || 0), 0)
-    : null;
-
-  const stages = [
-    {
-      label: 'Awareness',
-      value: fmt(awareness),
-      sub: 'visite reali totali',
-      pct: 100,
-    },
-    {
-      label: 'Social in',
-      value: fmt(social_in),
-      sub: 'da canali social',
-      pct: awareness > 0 ? Math.round((social_in / awareness) * 100) : 0,
-      drop: awareness > 0 ? Math.round(((awareness - social_in) / awareness) * 100) : null,
-    },
-    {
-      label: 'Click → OF',
-      value: ofClicks !== null ? fmt(ofClicks) : '↓ carica link',
-      sub: 'proxy conversione',
-      pct: ofClicks && awareness > 0 ? Math.round((ofClicks / awareness) * 100) : 0,
-      drop: ofClicks && social_in > 0 ? Math.round(((social_in - ofClicks) / social_in) * 100) : null,
-    },
-    {
-      label: 'OF (stima)',
-      value: ofClicks !== null ? fmt(Math.round(ofClicks * 0.35)) : '—',
-      sub: '~25-50% per cookie loss',
-      pct: ofClicks && awareness > 0 ? Math.round((ofClicks * 0.35 / awareness) * 100) : 0,
-    },
+// ── Funnel ─────────────────────────────────────────────────────────────────
+function renderFunnel(){
+  const d=state.data; if(!d) return;
+  const s=d.summary;
+  const social=(d.social_traffic||[]).reduce((a,b)=>a+(b.clicks||0),0);
+  const ofClicks=state.linksData ? state.linksData.links.reduce((a,b)=>a+(b.of_clicks||0),0) : null;
+  const stages=[
+    {l:'Awareness',v:fmt(s.userCount),s:'visite reali totali',pct:100},
+    {l:'Social in',v:fmt(social),s:'da canali social',pct:s.userCount>0?Math.round(social/s.userCount*100):0,drop:s.userCount>0?Math.round((s.userCount-social)/s.userCount*100):null},
+    {l:'Click → OF',v:ofClicks!=null?fmt(ofClicks):'↓ carica link',s:'proxy conversione',pct:ofClicks&&s.userCount>0?Math.round(ofClicks/s.userCount*100):0},
+    {l:'OF (stima)',v:ofClicks!=null?fmt(Math.round(ofClicks*.35)):'—',s:'~35% per cookie loss',pct:ofClicks&&s.userCount>0?Math.round(ofClicks*.35/s.userCount*100):0},
   ];
-
-  document.getElementById('funnel-vis').innerHTML = stages.map(stage => \`
+  document.getElementById('funnel-vis').innerHTML=stages.map((st,i)=>\`
     <div class="funnel-stage">
-      <div class="funnel-stage-label">\${stage.label}</div>
-      <div class="funnel-stage-value">\${stage.value}</div>
-      <div class="funnel-stage-sub">\${stage.sub}</div>
-      \${stage.drop !== null ? '<div class="funnel-drop trend-down">▼ ' + stage.drop + '% drop-off</div>' : ''}
-      <div class="funnel-bar" style="width:\${stage.pct}%"></div>
+      <div class="funnel-stage-label">\${st.l}</div>
+      <div class="funnel-stage-value">\${st.v}</div>
+      <div class="funnel-stage-sub">\${st.s}</div>
+      \${st.drop!=null?'<div class="funnel-drop">▼ '+st.drop+'% drop-off</div>':''}
+      <div class="funnel-bar" style="width:\${st.pct}%;background:\${['#e100a0','#7c3aed','#10b981','#f59e0b'][i]}"></div>
     </div>
   \`).join('');
-}
 
-// ─── Funnel trend (daily OF clicks vs visits) ─────────────────────────────────
-function renderFunnelTrend() {
-  const d = state.data;
-  if (!d?.daily_traffic) return;
-  let traffic = d.daily_traffic || [];
-  if (state.granularity === 'week') traffic = aggregateByWeek(traffic);
-
+  // Trend chart
+  let t=d.daily_traffic||[];
+  if(state.granularity==='week') t=aggregateByWeek(t);
   destroyChart('funnel-trend');
-  const ctx = document.getElementById('chart-funnel-trend').getContext('2d');
-  charts['funnel-trend'] = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: traffic.map(t => t.date),
-      datasets: [
-        {
-          label: 'Visite reali',
-          data: traffic.map(t => t.users || 0),
-          borderColor: '#7c3aed',
-          backgroundColor: 'rgba(124,58,237,.07)',
-          fill: true,
-          tension: .3,
-          yAxisID: 'y',
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { labels: { boxWidth: 12 } } },
-      scales: {
-        x: { grid: { color: '#1e1e1e' }, ticks: { maxTicksLimit: 10 } },
-        y: { grid: { color: '#1e1e1e' }, beginAtZero: true, title: { display: true, text: 'Visite' } },
-      },
-    },
+  charts['funnel-trend']=new Chart(document.getElementById('chart-funnel-trend'),{
+    type:'line',
+    data:{labels:t.map(x=>x.date),datasets:[
+      {label:'Visite reali',data:t.map(x=>x.users||0),borderColor:'#7c3aed',backgroundColor:'rgba(124,58,237,.08)',fill:true,tension:.3}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{boxWidth:12}}},scales:{x:{grid:{color:'#1e1e1e'},ticks:{maxTicksLimit:10}},y:{grid:{color:'#1e1e1e'},beginAtZero:true}}}
   });
 }
 
-// ─── Links table ──────────────────────────────────────────────────────────────
-function renderLinks() {
-  const d = state.linksData;
-  if (!d) return;
+// ── Mercati ─────────────────────────────────────────────────────────────────
+const MARKET_COLORS = {
+  IT: ['#e100a0','#f472b6','#be185d','#9d174d','#fce7f3','#a21caf','#db2777','#ec4899'],
+  ES: ['#f59e0b','#fbbf24','#d97706','#92400e','#fef3c7','#b45309','#f97316','#ea580c'],
+  EN: ['#3b82f6','#60a5fa','#1d4ed8','#1e3a8a','#eff6ff','#2563eb','#0284c7','#0ea5e9'],
+};
+const MARKET_LABEL = {IT:'🇮🇹 Italia',ES:'🇪🇸 Spagnolo',EN:'🌐 Internazionale'};
 
-  let links = [...(d.links || [])];
-  const col = state.sortCol;
-  links.sort((a, b) => {
-    const av = a[col] ?? 0, bv = b[col] ?? 0;
-    return typeof av === 'string'
-      ? av.localeCompare(bv) * state.sortDir
-      : (av - bv) * state.sortDir;
-  });
+function renderMarkets(){
+  const d=state.marketsData; if(!d) return;
+  const totalAll = (d.totals||[]).reduce((s,r)=>s+(r.visits||0),0);
+  const totMap = Object.fromEntries((d.totals||[]).map(r=>[r.market,r.visits||0]));
 
-  document.getElementById('links-count').textContent = '(' + links.length + ' link)';
-  document.getElementById('links-tbody').innerHTML = links.map(l => {
-    const stage = l.funnel_stage || 'null';
-    const maxCtr = Math.max(...(state.linksData.links.map(x => x.ctr || 0)), 1);
+  const cards = ['IT','ES','EN'].map(mkt => {
+    const links = (d.by_market?.[mkt]||[]).slice().sort((a,b)=>(b.visits||0)-(a.visits||0));
+    const total = totMap[mkt]||0;
+    const top8  = links.slice(0,8);
+    const otherV= links.slice(8).reduce((s,r)=>s+(r.visits||0),0);
+    const colors= MARKET_COLORS[mkt];
+    const pct   = totalAll>0 ? Math.round(total/totalAll*100) : 0;
+
+    const donutData   = [...top8.map(r=>r.visits||0), ...(otherV>0?[otherV]:[])];
+    const donutLabels = [...top8.map(r=>r.slug||r.link_id), ...(otherV>0?['Altro']:[])];
+    const donutColors = [...colors.slice(0,top8.length), ...(otherV>0?['#444']:[])];
+
     return \`
-    <tr>
-      <td>
-        <div style="font-weight:600;font-size:12px;">\${l.slug || '—'}</div>
-        <div style="color:var(--text2);font-size:11px;">\${l.domain}</div>
-      </td>
-      <td>\${l.source_channel || '<span style="color:var(--text2)">—</span>'}</td>
-      <td><span class="badge badge-\${stage}">\${stage !== 'null' ? stage : '—'}</span></td>
-      <td>\${fmt(l.visits)}</td>
-      <td>\${fmt(l.unique_visitors)}</td>
-      <td style="color:var(--accent);font-weight:600;">\${fmt(l.of_clicks)}</td>
-      <td>
-        <div class="ctr-bar">
-          <span style="font-size:12px;width:36px;">\${l.ctr ?? 0}%</span>
-          <div class="ctr-track"><div class="ctr-fill" style="width:\${Math.min((l.ctr/maxCtr)*100,100)}%"></div></div>
-        </div>
-      </td>
-      <td style="color:var(--text2);font-size:12px;">\${fmt(l.bots)}</td>
-    </tr>
+    <div class="market-card">
+      <div class="market-header">
+        <span class="market-badge \${mkt}">\${mkt}</span>
+        <span style="font-size:11px;color:var(--text2)">\${pct}% del totale</span>
+      </div>
+      <div>
+        <div class="market-total">\${fmt(total)}</div>
+        <div class="market-sub">\${MARKET_LABEL[mkt]}</div>
+      </div>
+      <div class="market-donut"><canvas id="chart-market-\${mkt}"></canvas></div>
+      <div class="market-links">
+        \${top8.slice(0,5).map((r,i)=>\`
+          <div class="market-link-row">
+            <div class="market-link-dot" style="background:\${colors[i]}"></div>
+            <div class="market-link-name" title="\${r.slug}">\${r.slug||r.link_id}</div>
+            <div class="market-link-val">\${fmt(r.visits)}</div>
+            <div class="market-link-pct">\${total>0?Math.round((r.visits||0)/total*100):0}%</div>
+          </div>
+        \`).join('')}
+        \${otherV>0?\`<div class="market-link-row"><div class="market-link-dot" style="background:#444"></div><div class="market-link-name">Altri (\${links.length-8})</div><div class="market-link-val">\${fmt(otherV)}</div><div class="market-link-pct">\${total>0?Math.round(otherV/total*100):0}%</div></div>\`:''}
+      </div>
+    </div>
   \`;
-  }).join('');
+  });
 
-  // Update funnel now that links are loaded
-  renderFunnel();
+  document.getElementById('market-grid').innerHTML = cards.join('');
+
+  // Render donut charts after DOM update
+  requestAnimationFrame(()=>{
+    ['IT','ES','EN'].forEach(mkt=>{
+      const links = (d.by_market?.[mkt]||[]).slice().sort((a,b)=>(b.visits||0)-(a.visits||0));
+      const top8  = links.slice(0,8);
+      const otherV= links.slice(8).reduce((s,r)=>s+(r.visits||0),0);
+      const colors= MARKET_COLORS[mkt];
+      const donutData   = [...top8.map(r=>r.visits||0), ...(otherV>0?[otherV]:[])];
+      const donutLabels = [...top8.map(r=>r.slug||r.link_id), ...(otherV>0?['Altro']:[])];
+      const donutColors = [...colors.slice(0,top8.length), ...(otherV>0?['#444']:[])];
+      destroyChart('market-'+mkt);
+      const ctx=document.getElementById('chart-market-'+mkt);
+      if(!ctx) return;
+      charts['market-'+mkt]=new Chart(ctx,{
+        type:'doughnut',
+        data:{labels:donutLabels,datasets:[{data:donutData,backgroundColor:donutColors,borderWidth:0,hoverOffset:8}]},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.label+': '+fmt(c.raw)+' ('+Math.round(c.raw/(donutData.reduce((a,b)=>a+b,0)||1)*100)+'%)'}}},cutout:'60%'}
+      });
+    });
+  });
 }
 
-// Sort on header click
-document.querySelectorAll('#links-table th[data-col]').forEach(th => {
-  th.addEventListener('click', () => {
-    const col = th.dataset.col;
-    if (state.sortCol === col) state.sortDir *= -1;
-    else { state.sortCol = col; state.sortDir = -1; }
-    if (state.linksData) renderLinks();
-  });
+// ── Links table ─────────────────────────────────────────────────────────────
+function renderLinks(){
+  const d=state.linksData; if(!d) return;
+  let links=[...(d.links||[])];
+  links.sort((a,b)=>{ const av=a[state.sortCol]??0, bv=b[state.sortCol]??0; return typeof av==='string'?av.localeCompare(bv)*state.sortDir:(av-bv)*state.sortDir; });
+  document.getElementById('links-count').textContent='('+links.length+' link)';
+  const maxCtr=Math.max(...links.map(x=>x.ctr||0),1);
+  document.getElementById('links-tbody').innerHTML=links.map(l=>\`
+    <tr>
+      <td><div style="font-weight:600;font-size:12px">\${l.slug||'—'}</div><div style="color:var(--text2);font-size:11px">\${l.domain||''}</div></td>
+      <td style="color:var(--text2)">\${l.folder_name||'—'}</td>
+      <td>\${fmt(l.visits)}</td>
+      <td style="color:var(--accent);font-weight:600">\${fmt(l.of_clicks)}</td>
+      <td><div class="ctr-bar"><span style="font-size:12px;width:34px">\${l.ctr??0}%</span><div class="ctr-track"><div class="ctr-fill" style="width:\${Math.min((l.ctr/maxCtr)*100,100)}%"></div></div></div></td>
+      <td style="color:var(--text2);font-size:12px">\${fmt(l.bots)}</td>
+    </tr>
+  \`).join('');
+  renderFunnel(); // update funnel with OF clicks
+}
+document.querySelectorAll('#links-table th[data-col]').forEach(th=>{
+  th.addEventListener('click',()=>{ if(state.sortCol===th.dataset.col)state.sortDir*=-1; else{state.sortCol=th.dataset.col;state.sortDir=-1;} if(state.linksData)renderLinks(); });
 });
 
-// ─── Geo ─────────────────────────────────────────────────────────────────────
-function renderGeo() {
-  const d = state.data;
-  if (!d?.countries?.length) return;
-  const countries = d.countries.slice(0, 15);
-  const getVal = c => c.visits ?? c.totalCount ?? 0;
-  const max = getVal(countries[0]) || 1;
-
-  document.getElementById('geo-list').innerHTML = countries.map(c => \`
+// ── Geo ─────────────────────────────────────────────────────────────────────
+function renderGeo(){
+  const d=state.data; if(!d?.countries?.length) return;
+  const getV=c=>c.visits??c.totalCount??0;
+  const countries=d.countries.slice(0,20);
+  const max=getV(countries[0])||1;
+  document.getElementById('geo-list').innerHTML=countries.map(c=>\`
     <div class="geo-row">
       <div class="geo-country">\${c.country}</div>
-      <div class="geo-bar-wrap">
-        <div class="geo-bar" style="width:\${Math.round((getVal(c)/max)*100)}%"></div>
-      </div>
-      <div class="geo-value">\${fmt(getVal(c))}</div>
+      <div class="geo-bar-wrap"><div class="geo-bar" style="width:\${Math.round(getV(c)/max*100)}%"></div></div>
+      <div class="geo-value">\${fmt(getV(c))}</div>
     </div>
   \`).join('');
 }
 
-// ─── Bootstrap ───────────────────────────────────────────────────────────────
+// ── Init ─────────────────────────────────────────────────────────────────────
 load();
 </script>
 </body>

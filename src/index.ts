@@ -3,6 +3,7 @@ import { DASHBOARD_HTML } from './dashboard';
 export interface Env {
   CACHE: KVNamespace;
   GCP_PRIVATE_KEY: string;
+  GCP_PRIVATE_KEY_ID: string;
   GCP_SERVICE_ACCOUNT_EMAIL: string;
   GCP_PROJECT_ID: string;
   BQ_DATASET: string;
@@ -18,7 +19,7 @@ function b64url(buf: ArrayBuffer): string {
 
 async function signJwt(env: Env): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: env.GCP_PRIVATE_KEY_ID })));
   const payload = b64url(new TextEncoder().encode(JSON.stringify({
     iss: env.GCP_SERVICE_ACCOUNT_EMAIL,
     scope: 'https://www.googleapis.com/auth/bigquery',
@@ -28,7 +29,10 @@ async function signJwt(env: Env): Promise<string> {
   })));
 
   const pem = env.GCP_PRIVATE_KEY.replace(/\\n/g, '\n');
-  const pemBody = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\n/g, '');
+  const pemBody = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s/g, ''); // rimuove tutti i whitespace inclusi \r\n e spazi
   const keyBytes = Uint8Array.from(atob(pemBody), c => c.charCodeAt(0));
   const cryptoKey = await crypto.subtle.importKey(
     'pkcs8', keyBytes,
@@ -235,6 +239,46 @@ async function handleLinks(req: Request, env: Env): Promise<Response> {
   return json({ links: rows, total: rows.length, date_range: { from, to } });
 }
 
+async function handleMarkets(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const to   = url.searchParams.get('to')   ?? yesterdayISO();
+  const from = url.searchParams.get('from') ?? daysAgoISO(30, to);
+
+  const [totals, links] = await Promise.all([
+    bqQuery<{ market: string; visits: number }>(env, `
+      SELECT market, SUM(visits) AS visits
+      FROM ${tbl(env, 'ls_link_country_stats')}
+      WHERE date BETWEEN '${from}' AND '${to}'
+      GROUP BY market ORDER BY visits DESC
+    `),
+    bqQuery<{ market: string; link_id: string; slug: string; folder_name: string; source_channel: string; visits: number }>(env, `
+      SELECT
+        market,
+        link_id,
+        slug,
+        folder_name,
+        source_channel,
+        SUM(visits) AS visits
+      FROM ${tbl(env, 'ls_link_country_stats')}
+      WHERE date BETWEEN '${from}' AND '${to}'
+      GROUP BY market, link_id, slug, folder_name, source_channel
+      ORDER BY market, visits DESC
+    `),
+  ]);
+
+  // Group links by market
+  const byMarket: Record<string, typeof links> = { IT: [], ES: [], EN: [] };
+  for (const row of links) {
+    if (byMarket[row.market]) byMarket[row.market].push(row);
+  }
+
+  return json({
+    date_range: { from, to },
+    totals,
+    by_market: byMarket,
+  });
+}
+
 async function handleFunnelMap(_req: Request, env: Env): Promise<Response> {
   const rows = await bqQuery(env, `SELECT * FROM ${tbl(env, 'ls_funnel_map')} ORDER BY folder, slug`);
   return json({ entries: rows });
@@ -277,6 +321,7 @@ export default {
 
       if (url.pathname === '/api/overview')   return handleOverview(request, env);
       if (url.pathname === '/api/links')      return handleLinks(request, env);
+      if (url.pathname === '/api/markets')    return handleMarkets(request, env);
       if (url.pathname === '/api/funnel-map') return handleFunnelMap(request, env);
 
       return json({ error: 'Not found' }, 404);

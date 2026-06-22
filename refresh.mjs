@@ -230,6 +230,17 @@ function parseCsv(raw) {
   }).filter(r => r.link_id);
 }
 
+// ─── Market mapping ───────────────────────────────────────────────────────────
+const ES_COUNTRIES = new Set([
+  'ES','MX','AR','CO','CL','PE','EC','VE','DO','GT','CR',
+  'HN','PY','BO','SV','NI','PA','UY','PR','CU','GQ'
+]);
+function getMarket(country) {
+  if (country === 'IT') return 'IT';
+  if (ES_COUNTRIES.has(country)) return 'ES';
+  return 'EN';
+}
+
 // ─── SQL value escaping ───────────────────────────────────────────────────────
 function sq(v) {
   if (v === null || v === undefined) return 'NULL';
@@ -294,7 +305,20 @@ async function processDay(date, stats, links, funnelMap) {
   const countryRows = [...countryTotals.entries()]
     .map(([country, visits]) => `(DATE('${date}'), ${sq(country)}, ${visits})`);
 
-  // Social stats come from the day's aggregate call (passed via stats.socialTraffic)
+  // Build ls_link_country_stats rows (per-link per-country — per drilldown mercati)
+  const linkCountryRows = [];
+  for (const e of dayEntries) {
+    const folder  = linkFolderMap.get(e.id) ?? null;
+    const funnel  = funnelById.get(e.id) ?? funnelBySlug.get(e.u);
+    const channel = funnel?.source_channel ?? null;
+    for (const c of (e.countries ?? [])) {
+      if (!c.country || (c.visits ?? 0) === 0) continue;
+      const market = getMarket(c.country);
+      linkCountryRows.push(`(DATE('${date}'), ${sq(e.id)}, ${sq(e.u)}, ${sq(folder)}, ${sq(channel)}, ${sq(c.country)}, ${sq(market)}, ${c.visits ?? 0}, ${c.bots ?? 0})`);
+    }
+  }
+
+  // Social stats come from the day's aggregate call
   const socialRows = (stats.socialTraffic ?? [])
     .map(s => `(DATE('${date}'), ${sq(s.name)}, ${s.clicks ?? 0})`);
 
@@ -304,13 +328,15 @@ async function processDay(date, stats, links, funnelMap) {
     `DELETE FROM ${tbl('ls_daily_link_stats')} WHERE date = ${delDate}`,
     `DELETE FROM ${tbl('ls_daily_country_stats')} WHERE date = ${delDate}`,
     `DELETE FROM ${tbl('ls_daily_social_stats')} WHERE date = ${delDate}`,
+    `DELETE FROM ${tbl('ls_link_country_stats')} WHERE date = ${delDate}`,
   ];
-  if (linkRows.length)    sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks,source_channel,funnel_stage) VALUES ${linkRows.join(',')}`);
-  if (countryRows.length) sqls.push(`INSERT INTO ${tbl('ls_daily_country_stats')} (date,country,visits) VALUES ${countryRows.join(',')}`);
-  if (socialRows.length)  sqls.push(`INSERT INTO ${tbl('ls_daily_social_stats')} (date,channel,clicks) VALUES ${socialRows.join(',')}`);
+  if (linkRows.length)        sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks,source_channel,funnel_stage) VALUES ${linkRows.join(',')}`);
+  if (countryRows.length)     sqls.push(`INSERT INTO ${tbl('ls_daily_country_stats')} (date,country,visits) VALUES ${countryRows.join(',')}`);
+  if (socialRows.length)      sqls.push(`INSERT INTO ${tbl('ls_daily_social_stats')} (date,channel,clicks) VALUES ${socialRows.join(',')}`);
+  if (linkCountryRows.length) sqls.push(`INSERT INTO ${tbl('ls_link_country_stats')} (date,link_id,slug,folder_name,source_channel,country,market,visits,bots) VALUES ${linkCountryRows.join(',')}`);
 
   for (const sql of sqls) await bqRun(sql, sql.split(' ')[0] + ' ' + sql.split('`')[1]?.split('`')[0]);
-  console.log(`  ✓ ${date}: ${dayEntries.length} link, ${countryTotals.size} paesi`);
+  console.log(`  ✓ ${date}: ${dayEntries.length} link, ${countryTotals.size} paesi, ${linkCountryRows.length} righe mercati`);
 }
 
 // ─── Upsert links metadata ────────────────────────────────────────────────────
