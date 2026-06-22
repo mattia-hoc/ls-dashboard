@@ -251,9 +251,9 @@ function sq(v) {
 
 // ─── Process one day ──────────────────────────────────────────────────────────
 async function processDay(date, stats, links, funnelMap) {
-  const entries = Object.values(stats.uniqueUsersByDate ?? {});
-  const dayEntries = entries.filter(e => {
-    // Shift UTC to Rome (+2h) for date matching
+  const allEntries = Object.values(stats.uniqueUsersByDate ?? {});
+  // Shift UTC → Rome (+2h) e filtra per la data target
+  const dayEntries = allEntries.filter(e => {
     const d = new Date(e.date); d.setHours(d.getHours() + 2);
     return d.toISOString().split('T')[0] === date;
   });
@@ -263,66 +263,90 @@ async function processDay(date, stats, links, funnelMap) {
     return;
   }
 
-  // Build folder name map from links
+  // Maps di supporto
   const linkFolderMap = new Map();
+  const linkDomainMap = new Map();
   for (const link of links) {
     for (const folder of (link.folders ?? [])) {
       if (typeof folder === 'object' && folder.name) linkFolderMap.set(link._id, folder.name);
     }
+    linkDomainMap.set(link._id, link.domain);
   }
-
-  // Build funnel map lookup
   const funnelById   = new Map(funnelMap.map(e => [e.link_id, e]));
   const funnelBySlug = new Map(funnelMap.map(e => [e.slug, e]));
 
-  // Build link → of_clicks map from btn_v
-  const ofClicksMap = new Map();
-  for (const link of links) {
-    const total = (link.links ?? [])
-      .filter(btn => btn.url?.includes('onlyfans.com'))
-      .reduce((s, btn) => s + (btn.btn_v ?? 0), 0);
-    if (total > 0) ofClicksMap.set(link._id, total);
+  // ── Aggrega per (link_id) — 1 riga per link per giorno ──────────────────────
+  const byLink = new Map(); // link_id → { slug, domain, folder, channel, funnel_stage, clicks, bots, countries }
+  for (const e of dayEntries) {
+    const folder  = linkFolderMap.get(e.id) ?? null;
+    const domain  = e.host ?? linkDomainMap.get(e.id) ?? null;
+    const funnel  = funnelById.get(e.id) ?? funnelBySlug.get(e.u);
+    const channel = funnel?.source_channel ?? null;
+    const stage   = funnel?.funnel_stage ?? null;
+    const clicks  = Math.max(0, (e.clicks ?? 0) - (e.bots ?? 0));
+    const bots    = e.bots ?? 0;
+
+    const prev = byLink.get(e.id) ?? { slug: e.u, domain, folder, channel, stage, clicks: 0, bots: 0, countries: new Map() };
+    prev.clicks += clicks;
+    prev.bots   += bots;
+    // Aggrega paesi
+    for (const c of (e.countries ?? [])) {
+      if (!c.country) continue;
+      const cp = prev.countries.get(c.country) ?? { visits: 0, bots: 0 };
+      cp.visits += (c.visits ?? 0);
+      cp.bots   += (c.bots ?? 0);
+      prev.countries.set(c.country, cp);
+    }
+    byLink.set(e.id, prev);
   }
 
-  // Build daily_link_stats rows
-  const linkRows = dayEntries.map(e => {
-    const folder     = linkFolderMap.get(e.id) ?? null;
-    const funnel     = funnelById.get(e.id) ?? funnelBySlug.get(e.u);
-    const clicks     = Math.max(0, (e.clicks ?? 0) - (e.bots ?? 0));
-    const bots       = e.bots ?? 0;
-    const of_clicks  = ofClicksMap.get(e.id) ?? 0;
-    return `(DATE('${date}'), ${sq(e.id)}, ${sq(e.u)}, ${sq(e.host)}, ${sq(folder)}, ${clicks}, ${bots}, ${of_clicks}, ${sq(funnel?.source_channel ?? null)}, ${sq(funnel?.funnel_stage ?? null)})`;
-  });
+  // ── of_clicks_daily: click reali sui pulsanti OF da clicksByButtons ──────────
+  // Chiamata per-link all'endpoint con finestra 1 giorno (in batch da 5)
+  const linkIds = [...byLink.keys()];
+  const ofClicksDaily = new Map();
+  for (let i = 0; i < linkIds.length; i += 5) {
+    const batch = linkIds.slice(i, i + 5);
+    await Promise.all(batch.map(async linkId => {
+      try {
+        const s = await lsGet(
+          `/api/stats-processed?from=${date}T00:00:00.000Z&to=${date}T23:59:59.999Z&timezone=Europe%2FRome&type=link&id=${linkId}&project_id=${LS_PROJECT_ID}`
+        );
+        const ofClicks = (s.clicksByButtons ?? [])
+          .filter(b => b.url?.includes('onlyfans.com'))
+          .reduce((sum, b) => sum + (b.clicks ?? 0), 0);
+        ofClicksDaily.set(linkId, ofClicks);
+      } catch { ofClicksDaily.set(linkId, 0); }
+    }));
+    if (i + 5 < linkIds.length) await new Promise(r => setTimeout(r, 300));
+  }
 
-  // Build daily_country_stats rows (aggregate across links for the day)
+  // ── Build rows ───────────────────────────────────────────────────────────────
+  const linkRows = [];
+  const linkCountryRows = [];
+  for (const [linkId, d] of byLink) {
+    const of_clicks_daily = ofClicksDaily.get(linkId) ?? 0;
+    linkRows.push(`(DATE('${date}'), ${sq(linkId)}, ${sq(d.slug)}, ${sq(d.domain)}, ${sq(d.folder)}, ${d.clicks}, ${d.bots}, ${of_clicks_daily}, ${sq(d.channel)}, ${sq(d.stage)})`);
+
+    for (const [country, cv] of d.countries) {
+      if (cv.visits === 0) continue;
+      linkCountryRows.push(`(DATE('${date}'), ${sq(linkId)}, ${sq(d.slug)}, ${sq(d.folder)}, ${sq(d.channel)}, ${sq(country)}, ${sq(getMarket(country))}, ${cv.visits}, ${cv.bots})`);
+    }
+  }
+
+  // Social stats (aggregato di progetto)
   const countryTotals = new Map();
-  for (const e of dayEntries) {
-    for (const c of (e.countries ?? [])) {
-      const prev = countryTotals.get(c.country) ?? 0;
-      countryTotals.set(c.country, prev + (c.visits ?? 0));
+  for (const [, d] of byLink) {
+    for (const [country, cv] of d.countries) {
+      const prev = countryTotals.get(country) ?? 0;
+      countryTotals.set(country, prev + cv.visits);
     }
   }
   const countryRows = [...countryTotals.entries()]
-    .map(([country, visits]) => `(DATE('${date}'), ${sq(country)}, ${visits})`);
-
-  // Build ls_link_country_stats rows (per-link per-country — per drilldown mercati)
-  const linkCountryRows = [];
-  for (const e of dayEntries) {
-    const folder  = linkFolderMap.get(e.id) ?? null;
-    const funnel  = funnelById.get(e.id) ?? funnelBySlug.get(e.u);
-    const channel = funnel?.source_channel ?? null;
-    for (const c of (e.countries ?? [])) {
-      if (!c.country || (c.visits ?? 0) === 0) continue;
-      const market = getMarket(c.country);
-      linkCountryRows.push(`(DATE('${date}'), ${sq(e.id)}, ${sq(e.u)}, ${sq(folder)}, ${sq(channel)}, ${sq(c.country)}, ${sq(market)}, ${c.visits ?? 0}, ${c.bots ?? 0})`);
-    }
-  }
-
-  // Social stats come from the day's aggregate call
+    .map(([c, v]) => `(DATE('${date}'), ${sq(c)}, ${v})`);
   const socialRows = (stats.socialTraffic ?? [])
     .map(s => `(DATE('${date}'), ${sq(s.name)}, ${s.clicks ?? 0})`);
 
-  // DELETE existing rows for the date, then INSERT
+  // ── Write to BQ ──────────────────────────────────────────────────────────────
   const delDate = `DATE('${date}')`;
   const sqls = [
     `DELETE FROM ${tbl('ls_daily_link_stats')} WHERE date = ${delDate}`,
@@ -330,13 +354,14 @@ async function processDay(date, stats, links, funnelMap) {
     `DELETE FROM ${tbl('ls_daily_social_stats')} WHERE date = ${delDate}`,
     `DELETE FROM ${tbl('ls_link_country_stats')} WHERE date = ${delDate}`,
   ];
-  if (linkRows.length)        sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks,source_channel,funnel_stage) VALUES ${linkRows.join(',')}`);
+  if (linkRows.length)        sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks_daily,source_channel,funnel_stage) VALUES ${linkRows.join(',')}`);
   if (countryRows.length)     sqls.push(`INSERT INTO ${tbl('ls_daily_country_stats')} (date,country,visits) VALUES ${countryRows.join(',')}`);
   if (socialRows.length)      sqls.push(`INSERT INTO ${tbl('ls_daily_social_stats')} (date,channel,clicks) VALUES ${socialRows.join(',')}`);
   if (linkCountryRows.length) sqls.push(`INSERT INTO ${tbl('ls_link_country_stats')} (date,link_id,slug,folder_name,source_channel,country,market,visits,bots) VALUES ${linkCountryRows.join(',')}`);
 
-  for (const sql of sqls) await bqRun(sql, sql.split(' ')[0] + ' ' + sql.split('`')[1]?.split('`')[0]);
-  console.log(`  ✓ ${date}: ${dayEntries.length} link, ${countryTotals.size} paesi, ${linkCountryRows.length} righe mercati`);
+  for (const sql of sqls) await bqRun(sql, sql.split(' ')[0]+' '+sql.split('`')[1]?.split('`')[0]);
+  const totalOfClicks = [...ofClicksDaily.values()].reduce((a,b)=>a+b,0);
+  console.log(`  ✓ ${date}: ${byLink.size} link (${totalOfClicks} click OF), ${countryTotals.size} paesi`);
 }
 
 // ─── Upsert links metadata ────────────────────────────────────────────────────
