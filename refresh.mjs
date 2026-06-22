@@ -32,7 +32,9 @@ if (existsSync(envFile)) {
   }
 }
 
-const LS_API_KEY    = process.env.LS_API_KEY    ?? '';
+const LS_API_KEY    = process.env.LS_API_KEY    ?? '';  // opzionale: session token
+const LS_EMAIL      = process.env.LS_EMAIL      ?? '';  // per login automatico
+const LS_PASSWORD   = process.env.LS_PASSWORD   ?? '';  // per login automatico
 const LS_PROJECT_ID = process.env.LS_PROJECT_ID ?? '7df316da-9ea3-459f-abb6-41fc2ccf4163';
 const SA_JSON_PATH  = process.env.SA_JSON_PATH  ?? '';
 const SA_JSON_INLINE= process.env.SA_JSON        ?? ''; // per GitHub Actions
@@ -42,7 +44,10 @@ const BQ_LOCATION   = process.env.BQ_LOCATION   ?? 'europe-west3';
 const LS_BASE       = 'https://dashboard.linkscale.to';
 const TZ            = 'Europe%2FRome';
 
-if (!LS_API_KEY) { console.error('❌  LS_API_KEY mancante'); process.exit(1); }
+if (!LS_API_KEY && (!LS_EMAIL || !LS_PASSWORD)) {
+  console.error('❌  Credenziali mancanti: imposta LS_API_KEY oppure LS_EMAIL + LS_PASSWORD');
+  process.exit(1);
+}
 
 let SA;
 if (SA_JSON_INLINE) {
@@ -166,11 +171,42 @@ async function bqRun(sql, label = '') {
   throw new Error(`BQ job timed out after 120s (${label}): jobId=${jobId}`);
 }
 
+// ─── LinkScale auth ───────────────────────────────────────────────────────────
+let _lsToken = null;
+async function getAccessToken() {
+  if (_lsToken) return _lsToken;
+  if (LS_API_KEY) { _lsToken = LS_API_KEY; return _lsToken; }
+
+  console.log('🔑  Login LinkScale...');
+  const res = await fetch(`${LS_BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: LS_EMAIL, password: LS_PASSWORD }),
+  });
+  if (!res.ok) throw new Error(`Login fallito: ${await res.text()}`);
+
+  // Token può essere nel body JSON o nei cookie Set-Cookie
+  const setCookie = res.headers.get('set-cookie') ?? '';
+  const cookieToken = setCookie.match(/access_token=([^;]+)/)?.[1];
+
+  let bodyToken = null;
+  try {
+    const data = await res.json();
+    bodyToken = data.access_token ?? data.token ?? null;
+  } catch {}
+
+  _lsToken = bodyToken ?? cookieToken;
+  if (!_lsToken) throw new Error('Login OK ma token non trovato nella risposta');
+  console.log('  ✓ Login effettuato');
+  return _lsToken;
+}
+
 // ─── LinkScale fetch ───────────────────────────────────────────────────────────
 async function lsGet(path) {
+  const token = await getAccessToken();
   const res = await fetch(`${LS_BASE}${path}`, {
     headers: {
-      Authorization: `Bearer ${LS_API_KEY}`,
+      Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
       'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
       Accept: 'application/json, */*',

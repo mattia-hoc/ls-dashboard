@@ -30,7 +30,8 @@ jobs:
 
       - name: Run refresh
         env:
-          LS_API_KEY:    ${{ secrets.LS_API_KEY }}
+          LS_EMAIL:      ${{ secrets.LS_EMAIL }}
+          LS_PASSWORD:   ${{ secrets.LS_PASSWORD }}
           SA_JSON:       ${{ secrets.GCP_SA_JSON }}
           SHEETS_CSV_URL: ${{ secrets.SHEETS_CSV_URL }}
           BQ_PROJECT:    house-of-creators-358213
