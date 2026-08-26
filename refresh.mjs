@@ -263,6 +263,14 @@ async function processDay(date, stats, links, funnelMap) {
     return;
   }
 
+  // Visitatori unici umani: l'endpoint li espone (compare_links li restituisce come
+  // `human_visitors`), ma il nome del campo dentro uniqueUsersByDate non è documentato.
+  // Si provano i candidati e, la prima volta, si logga il set di chiavi reale.
+  if (!processDay._keysLogged) {
+    processDay._keysLogged = true;
+    console.log(`  ℹ  chiavi entry: ${Object.keys(dayEntries[0]).join(', ')}`);
+  }
+
   // Maps di supporto
   const linkFolderMap = new Map();
   const linkDomainMap = new Map();
@@ -285,10 +293,13 @@ async function processDay(date, stats, links, funnelMap) {
     const stage   = funnel?.funnel_stage ?? null;
     const clicks  = Math.max(0, (e.clicks ?? 0) - (e.bots ?? 0));
     const bots    = e.bots ?? 0;
+    const uniques = e.human_visitors ?? e.humanVisitors ?? e.unique_users ??
+                    e.uniqueUsers ?? e.uniques ?? e.visitors ?? null;
 
-    const prev = byLink.get(e.id) ?? { slug: e.u, domain, folder, channel, stage, clicks: 0, bots: 0, countries: new Map() };
+    const prev = byLink.get(e.id) ?? { slug: e.u, domain, folder, channel, stage, clicks: 0, bots: 0, uniques: null, countries: new Map() };
     prev.clicks += clicks;
     prev.bots   += bots;
+    if (uniques !== null) prev.uniques = (prev.uniques ?? 0) + uniques;
     // Aggrega paesi
     for (const c of (e.countries ?? [])) {
       if (!c.country) continue;
@@ -325,7 +336,7 @@ async function processDay(date, stats, links, funnelMap) {
   const linkCountryRows = [];
   for (const [linkId, d] of byLink) {
     const of_clicks_daily = ofClicksDaily.get(linkId) ?? 0;
-    linkRows.push(`(DATE('${date}'), ${sq(linkId)}, ${sq(d.slug)}, ${sq(d.domain)}, ${sq(d.folder)}, ${d.clicks}, ${d.bots}, ${of_clicks_daily}, ${sq(d.channel)}, ${sq(d.stage)})`);
+    linkRows.push(`(DATE('${date}'), ${sq(linkId)}, ${sq(d.slug)}, ${sq(d.domain)}, ${sq(d.folder)}, ${d.clicks}, ${d.bots}, ${of_clicks_daily}, ${sq(d.channel)}, ${sq(d.stage)}, ${sq(d.uniques)})`);
 
     for (const [country, cv] of d.countries) {
       if (cv.visits === 0) continue;
@@ -354,14 +365,16 @@ async function processDay(date, stats, links, funnelMap) {
     `DELETE FROM ${tbl('ls_daily_social_stats')} WHERE date = ${delDate}`,
     `DELETE FROM ${tbl('ls_link_country_stats')} WHERE date = ${delDate}`,
   ];
-  if (linkRows.length)        sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks_daily,source_channel,funnel_stage) VALUES ${linkRows.join(',')}`);
+  if (linkRows.length)        sqls.push(`INSERT INTO ${tbl('ls_daily_link_stats')} (date,link_id,slug,domain,folder_name,clicks,bots,of_clicks_daily,source_channel,funnel_stage,human_visitors) VALUES ${linkRows.join(',')}`);
   if (countryRows.length)     sqls.push(`INSERT INTO ${tbl('ls_daily_country_stats')} (date,country,visits) VALUES ${countryRows.join(',')}`);
   if (socialRows.length)      sqls.push(`INSERT INTO ${tbl('ls_daily_social_stats')} (date,channel,clicks) VALUES ${socialRows.join(',')}`);
   if (linkCountryRows.length) sqls.push(`INSERT INTO ${tbl('ls_link_country_stats')} (date,link_id,slug,folder_name,source_channel,country,market,visits,bots) VALUES ${linkCountryRows.join(',')}`);
 
   for (const sql of sqls) await bqRun(sql, sql.split(' ')[0]+' '+sql.split('`')[1]?.split('`')[0]);
   const totalOfClicks = [...ofClicksDaily.values()].reduce((a,b)=>a+b,0);
-  console.log(`  ✓ ${date}: ${byLink.size} link (${totalOfClicks} click OF), ${countryTotals.size} paesi`);
+  const conUnici = [...byLink.values()].filter(d => d.uniques !== null).length;
+  console.log(`  ✓ ${date}: ${byLink.size} link (${totalOfClicks} click OF, ${conUnici} con unici), ${countryTotals.size} paesi`);
+  if (conUnici === 0) console.log('  ⚠  human_visitors non trovato: controlla il nome del campo nel log "chiavi entry"');
 }
 
 // ─── Upsert links metadata ────────────────────────────────────────────────────
@@ -397,8 +410,19 @@ async function upsertFunnelMap(entries) {
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
+// Migrazioni di schema, idempotenti: girano a ogni run e non fanno nulla se la
+// colonna c'è già. Servono perché il service account di lettura (bq.sh) non può
+// alterare le tabelle.
+async function migrate() {
+  await bqRun(
+    `ALTER TABLE ${tbl('ls_daily_link_stats')} ADD COLUMN IF NOT EXISTS human_visitors INT64`,
+    'ALTER ls_daily_link_stats');
+}
+
 async function main() {
   console.log(`\n🔄  Refresh LinkScale → BigQuery — ${FROM}${FROM !== TO ? ' → ' + TO : ''}\n`);
+
+  await migrate();
 
   // Fetch funnel map from Sheets
   let funnelMap = [];
